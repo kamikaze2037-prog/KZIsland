@@ -1,0 +1,280 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>items</key>
+	<array>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Chế độ hiển thị khi nghỉ</string>
+			<key>footerText</key>
+			<string>Chế độ Đồng hồ mini giúp giữ lại giờ trên thanh trạng thái của iPhone 7. Tự ẩn sẽ chỉ hiện khi có nhạc, âm lượng hoặc thông báo.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSegmentCell</string>
+			<key>default</key>
+			<integer>1</integer>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>idleStyle</string>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+			</array>
+			<key>validTitles</key>
+			<array>
+				<string>Đen thuần</string>
+				<string>Đồng hồ</string>
+				<string>Tự ẩn</string>
+			</array>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Chất liệu &amp; Màu sắc</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>useBlur</string>
+			<key>label</key>
+			<string>Nền kính mờ (Blur tối)</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>showSubtleBorder</string>
+			<key>label</key>
+			<string>Viền sáng mảnh</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>albumTintEnabled</string>
+			<key>label</key>
+			<string>Đồng bộ màu sóng nhạc theo ảnh bìa</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSStaticTextCell</string>
+			<key>label</key>
+			<string>Độ đậm nền (Alpha)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>0.98</real>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>backgroundAlpha</string>
+			<key>min</key>
+			<real>0.5</real>
+			<key>max</key>
+			<real>1.0</real>
+			<key>showValue</key>
+			<true/>
+			<key>isSegmented</key>
+			<false/>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Kích thước &amp; Vị trí (Mặc định iPhone 7)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSStaticTextCell</string>
+			<key>label</key>
+			<string>Chiều rộng (pt)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>120</real>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>pillWidth</string>
+			<key>min</key>
+			<real>80</real>
+			<key>max</key>
+			<real>220</real>
+			<key>showValue</key>
+			<true/>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSStaticTextCell</string>
+			<key>label</key>
+			<string>Chiều cao (pt)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>28</real>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>pillHeight</string>
+			<key>min</key>
+			<real>22</real>
+			<key>max</key>
+			<real>48</real>
+			<key>showValue</key>
+			<true/>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSStaticTextCell</string>
+			<key>label</key>
+			<string>Khoảng cách từ đỉnh (Y)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>4</real>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>offsetY</string>
+			<key>min</key>
+			<real>0</real>
+			<key>max</key>
+			<real>48</real>
+			<key>showValue</key>
+			<true/>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSStaticTextCell</string>
+			<key>label</key>
+			<string>Lệch ngang (X)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>0</real>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>offsetX</string>
+			<key>min</key>
+			<real>-60</real>
+			<key>max</key>
+			<real>60</real>
+			<key>showValue</key>
+			<true/>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSStaticTextCell</string>
+			<key>label</key>
+			<string>Bo góc (Corner Radius)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>14</real>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>cornerRadius</string>
+			<key>min</key>
+			<real>8</real>
+			<key>max</key>
+			<real>28</real>
+			<key>showValue</key>
+			<true/>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Hành vi hiển thị</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>hideInLandscape</string>
+			<key>label</key>
+			<string>Ẩn khi xoay ngang màn hình</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>showOnLockScreen</string>
+			<key>label</key>
+			<string>Hiện trên màn hình khoá</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+	</array>
+	<key>title</key>
+	<string>Giao diện &amp; Vị trí</string>
+</dict>
+</plist>

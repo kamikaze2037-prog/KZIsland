@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>items</key>
+	<array>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Nhạc đang phát (Now Playing)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>nowPlayingEnabled</string>
+			<key>label</key>
+			<string>Hiện trình phát nhạc</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>visualizerEnabled</string>
+			<key>label</key>
+			<string>Sóng âm chuyển động (Visualizer)</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Âm lượng (Volume HUD)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>volumeHUDEnabled</string>
+			<key>label</key>
+			<string>Hiện thanh âm lượng trên đảo</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>hideStockVolumeHUD</string>
+			<key>label</key>
+			<string>Ẩn thanh âm lượng mặc định của iOS</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Thông báo nhanh (Live Notices)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>chargingNoticeEnabled</string>
+			<key>label</key>
+			<string>Cắm sạc &amp; đầy pin</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>lowPowerNoticeEnabled</string>
+			<key>label</key>
+			<string>Chế độ nguồn điện thấp</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>ringerNoticeEnabled</string>
+			<key>label</key>
+			<string>Gạt chuông / Im lặng</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>airplaneNoticeEnabled</string>
+			<key>label</key>
+			<string>Chế độ máy bay</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>flashlightNoticeEnabled</string>
+			<key>label</key>
+			<string>Đèn pin (bật / tắt + chấm vàng)</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>audioRouteNoticeEnabled</string>
+			<key>label</key>
+			<string>Tai nghe / Bluetooth (AirPods...)</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>screenRecordingIndicatorEnabled</string>
+			<key>label</key>
+			<string>Chỉ báo ghi màn hình</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>callIndicatorEnabled</string>
+			<key>label</key>
+			<string>Cuộc gọi đang diễn ra</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>notificationPeekEnabled</string>
+			<key>label</key>
+			<string>Xem nhanh thông báo ứng dụng</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Thời lượng hiển thị thông báo (giây)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>2.4</real>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>noticeDuration</string>
+			<key>min</key>
+			<real>1.2</real>
+			<key>max</key>
+			<real>6.0</real>
+			<key>showValue</key>
+			<true/>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+	</array>
+	<key>title</key>
+	<string>Hoạt động &amp; Thông báo</string>
+</dict>
+</plist>

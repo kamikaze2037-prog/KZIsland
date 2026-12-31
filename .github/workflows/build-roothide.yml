@@ -1,0 +1,75 @@
+name: Build KZIsland (RootHide)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Phiên bản tùy chọn (VD: 1.0.1 — để trống lấy từ file control)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build .deb (iOS 15+ • RootHide • arm64/arm64e)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          brew install ldid make xz || true
+
+      - name: Set up roothide/theos + iPhoneOS16.5.sdk
+        run: |
+          git clone --depth 1 --recursive --shallow-submodules https://github.com/roothide/theos.git "$HOME/theos"
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git "$RUNNER_TEMP/sdks"
+          git -C "$RUNNER_TEMP/sdks" sparse-checkout set iPhoneOS16.5.sdk
+          mkdir -p "$HOME/theos/sdks"
+          mv "$RUNNER_TEMP/sdks/iPhoneOS16.5.sdk" "$HOME/theos/sdks/"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+
+      - name: Optional version override
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.version != '' }}
+        run: |
+          sed -i '' "s/^Version: .*/Version: ${{ inputs.version }}/" control
+
+      - name: Build RootHide .deb package
+        run: |
+          gmake clean || true
+          gmake package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=roothide
+          ls -lh packages/
+
+      - name: Verify package contents and architectures
+        run: |
+          DEB=$(ls packages/*.deb | head -n 1)
+          echo "Built: $DEB"
+          lipo -info .theos/obj/KZIsland.dylib || true
+          lipo -info .theos/obj/KZIslandPrefs.bundle/KZIslandPrefs || true
+          echo "deb_name=$(basename "$DEB")" >> "$GITHUB_ENV"
+          echo "version=$(sed -n 's/^Version: //p' control)" >> "$GITHUB_ENV"
+
+      - name: Upload .deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KZIsland-roothide-v${{ env.version }}
+          path: packages/*.deb
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.version }}-b${{ github.run_number }}
+          name: KZIsland v${{ env.version }} (RootHide • Build #${{ github.run_number }})
+          body: |
+            Gói `.deb` chuẩn **RootHide** (`iphoneos-arm64e`, gồm cả slice `arm64` cho iPhone 7 iOS 15.8.8 và `arm64e`).
+            - Cài đặt qua **Sileo / Zebra / Filza** trên **Dopamine RootHide**.
+            - Sau khi cài xong, Respring và mở **Cài đặt → KZIsland** để tuỳ chỉnh (tiếng Việt sẵn).
+          files: packages/*.deb

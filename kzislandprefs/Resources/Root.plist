@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>items</key>
+	<array>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>KZIsland • Dynamic Notch</string>
+			<key>footerText</key>
+			<string>Mọi thay đổi áp dụng ngay lập tức. Tối ưu mặc định cho iPhone 7 (iOS 15.8.8 • Dopamine RootHide).</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>enabled</string>
+			<key>label</key>
+			<string>Bật KZIsland</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Cấu hình</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>detail</key>
+			<string>KZIAppearanceController</string>
+			<key>label</key>
+			<string>Giao diện &amp; Vị trí</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>detail</key>
+			<string>KZIActivitiesController</string>
+			<key>label</key>
+			<string>Hoạt động &amp; Thông báo</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>detail</key>
+			<string>KZIGesturesController</string>
+			<key>label</key>
+			<string>Cử chỉ &amp; Phản hồi rung</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Hệ thống</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Respring (Khởi động lại SpringBoard)</string>
+			<key>action</key>
+			<string>respring</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Đặt lại mặc định (iPhone 7)</string>
+			<key>action</key>
+			<string>resetDefaults</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>KZIsland v1.0.0 — Mã nguồn mở (Clean-room) bởi KZ.</string>
+		</dict>
+	</array>
+	<key>title</key>
+	<string>KZIsland</string>
+</dict>
+</plist>

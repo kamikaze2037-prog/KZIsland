@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>items</key>
+	<array>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Chạm 1 lần</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>1</integer>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>singleTapAction</string>
+			<key>label</key>
+			<string>Hành động chạm 1 lần</string>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+				<integer>4</integer>
+				<integer>5</integer>
+				<integer>6</integer>
+			</array>
+			<key>validTitles</key>
+			<array>
+				<string>Không làm gì</string>
+				<string>Mở rộng / Thu gọn</string>
+				<string>Mở ứng dụng</string>
+				<string>Bật / Tắt đèn pin</string>
+				<string>Phát / Tạm dừng nhạc</string>
+				<string>Chuyển bài tiếp theo</string>
+				<string>Mở Cài đặt</string>
+			</array>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Chạm đúp (2 lần)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>2</integer>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>doubleTapAction</string>
+			<key>label</key>
+			<string>Hành động chạm đúp</string>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+				<integer>4</integer>
+				<integer>5</integer>
+				<integer>6</integer>
+			</array>
+			<key>validTitles</key>
+			<array>
+				<string>Không làm gì</string>
+				<string>Mở rộng / Thu gọn</string>
+				<string>Mở ứng dụng</string>
+				<string>Bật / Tắt đèn pin</string>
+				<string>Phát / Tạm dừng nhạc</string>
+				<string>Chuyển bài tiếp theo</string>
+				<string>Mở Cài đặt</string>
+			</array>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Nhấn giữ</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>3</integer>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>longPressAction</string>
+			<key>label</key>
+			<string>Hành động nhấn giữ</string>
+			<key>validValues</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+				<integer>3</integer>
+				<integer>4</integer>
+				<integer>5</integer>
+				<integer>6</integer>
+			</array>
+			<key>validTitles</key>
+			<array>
+				<string>Không làm gì</string>
+				<string>Mở rộng / Thu gọn</string>
+				<string>Mở ứng dụng</string>
+				<string>Bật / Tắt đèn pin</string>
+				<string>Phát / Tạm dừng nhạc</string>
+				<string>Chuyển bài tiếp theo</string>
+				<string>Mở Cài đặt</string>
+			</array>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Vuốt &amp; Rung</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>swipeTracksEnabled</string>
+			<key>label</key>
+			<string>Vuốt trái/phải để chuyển bài</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>swipeUpDismissEnabled</string>
+			<key>label</key>
+			<string>Vuốt lên để thu gọn / ẩn tạm</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>hapticEnabled</string>
+			<key>label</key>
+			<string>Phản hồi rung (Taptic Engine)</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+	</array>
+	<key>title</key>
+	<string>Cử chỉ &amp; Rung</string>
+</dict>
+</plist>
