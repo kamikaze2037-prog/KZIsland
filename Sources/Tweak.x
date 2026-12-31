@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #import <CoreFoundation/CoreFoundation.h>
+#import <objc/message.h>
 #import "KZIslandHeaders.h"
 #import "KZIslandPrefs.h"
 #import "KZIslandController.h"
@@ -18,6 +19,29 @@ static void KZToggleExpandCallback(CFNotificationCenterRef center,
                                    const void *object,
                                    CFDictionaryRef userInfo) {
     [[KZIslandController sharedInstance] toggleExpanded];
+}
+
+static void KZRespringCallback(CFNotificationCenterRef center,
+                               void *observer,
+                               CFStringRef name,
+                               const void *object,
+                               CFDictionaryRef userInfo) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        Class fbClass = NSClassFromString(@"FBSystemService");
+        if (fbClass && [fbClass respondsToSelector:@selector(sharedInstance)]) {
+            id service = [fbClass performSelector:@selector(sharedInstance)];
+            if (service && [service respondsToSelector:@selector(exitAndRelaunch:)]) {
+                void (*relaunchFn)(id, SEL, BOOL) = (void (*)(id, SEL, BOOL))objc_msgSend;
+                relaunchFn(service, @selector(exitAndRelaunch:), YES);
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)),
+                               dispatch_get_main_queue(), ^{
+                    exit(0);
+                });
+                return;
+            }
+        }
+        exit(0);
+    });
 }
 
 #pragma mark - SpringBoard Lifecycle
@@ -328,5 +352,8 @@ static void KZToggleExpandCallback(CFNotificationCenterRef center,
                                     NULL, CFNotificationSuspensionBehaviorCoalesce);
     CFNotificationCenterAddObserver(darwin, NULL, KZToggleExpandCallback,
                                     (__bridge CFStringRef)kKZIslandToggleExpandNotification,
+                                    NULL, CFNotificationSuspensionBehaviorCoalesce);
+    CFNotificationCenterAddObserver(darwin, NULL, KZRespringCallback,
+                                    (__bridge CFStringRef)kKZIslandRespringNotification,
                                     NULL, CFNotificationSuspensionBehaviorCoalesce);
 }

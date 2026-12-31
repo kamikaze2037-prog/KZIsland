@@ -4,6 +4,7 @@
 NSString *const kKZIslandPrefsDomain = @"com.kz.kzisland";
 NSString *const kKZIslandPrefsChangedNotification = @"com.kz.kzisland/ReloadPrefs";
 NSString *const kKZIslandToggleExpandNotification = @"com.kz.kzisland/ToggleExpand";
+NSString *const kKZIslandRespringNotification = @"com.kz.kzisland/Respring";
 
 @interface KZIslandPrefs ()
 @property (nonatomic, assign) BOOL enabled;

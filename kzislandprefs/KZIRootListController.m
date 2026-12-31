@@ -14,6 +14,7 @@ extern char **environ;
 
 static NSString *const kKZPrefsDomain = @"com.kz.kzisland";
 static NSString *const kKZPrefsNotify = @"com.kz.kzisland/ReloadPrefs";
+static NSString *const kKZRespringNotify = @"com.kz.kzisland/Respring";
 
 static void KZPostPrefsChanged(void) {
     CFPreferencesAppSynchronize((__bridge CFStringRef)kKZPrefsDomain);
@@ -43,35 +44,37 @@ static void KZWritePref(id value, PSSpecifier *specifier) {
     KZPostPrefsChanged();
 }
 
-static void KZPerformRespring(void) {
-    // Prefer FrontBoardServices SBSRelaunchAction (works cleanly on RootHide/Dopamine iOS 15)
-    dlopen("/System/Library/PrivateFrameworks/FrontBoardServices.framework/FrontBoardServices", RTLD_LAZY);
-    dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_LAZY);
+static void KZSpawnCommand(const char *path, char *const argv[]) {
+    if (!path || path[0] == '\0') return;
+    pid_t pid = 0;
+    posix_spawn(&pid, path, NULL, NULL, argv, environ);
+}
 
-    Class fbsClass = NSClassFromString(@"FBSSystemService");
-    Class actionClass = NSClassFromString(@"SBSRelaunchAction");
-    if (fbsClass && actionClass &&
-        [fbsClass respondsToSelector:@selector(sharedService)] &&
-        [actionClass respondsToSelector:@selector(actionWithReason:options:targetURL:)]) {
-        id service = [fbsClass performSelector:@selector(sharedService)];
-        id (*actionFn)(id, SEL, id, NSUInteger, id) = (id (*)(id, SEL, id, NSUInteger, id))objc_msgSend;
-        id action = actionFn(actionClass, @selector(actionWithReason:options:targetURL:), @"KZIsland Respring", 4, nil);
-        if (service && action && [service respondsToSelector:@selector(sendActions:withResult:)]) {
-            void (*sendFn)(id, SEL, id, id) = (void (*)(id, SEL, id, id))objc_msgSend;
-            sendFn(service, @selector(sendActions:withResult:), [NSSet setWithObject:action], nil);
+static void KZPerformRespring(void) {
+    // 1. Primary path (works on RootHide/Dopamine even when Settings lacks FBSSystemService entitlements):
+    //    Post Darwin notification handled directly inside SpringBoard (KZIsland.dylib).
+    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                         (__bridge CFStringRef)kKZRespringNotify,
+                                         NULL, NULL, YES);
+
+    // 2. Fallback path if SpringBoard hasn't restarted within 0.45s (e.g. tweak disabled in Settings).
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)),
+                   dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        const char *sbreloadPath = jbroot("/usr/bin/sbreload");
+        const char *sargs[] = {sbreloadPath, NULL};
+        pid_t pid = 0;
+        if (posix_spawn(&pid, sbreloadPath, NULL, NULL, (char *const *)sargs, environ) == 0) {
             return;
         }
-    }
-
-    // Fallback to sbreload inside jbroot
-    const char *sbreloadPath = jbroot("/usr/bin/sbreload");
-    pid_t pid = 0;
-    const char *args[] = {sbreloadPath, NULL};
-    if (posix_spawn(&pid, sbreloadPath, NULL, NULL, (char *const *)args, environ) != 0) {
+        const char *varJbSBReload = "/var/jb/usr/bin/sbreload";
+        const char *vargs[] = {varJbSBReload, NULL};
+        if (posix_spawn(&pid, varJbSBReload, NULL, NULL, (char *const *)vargs, environ) == 0) {
+            return;
+        }
         const char *killallPath = jbroot("/usr/bin/killall");
         const char *kargs[] = {killallPath, "-9", "SpringBoard", NULL};
-        posix_spawn(&pid, killallPath, NULL, NULL, (char *const *)kargs, environ);
-    }
+        KZSpawnCommand(killallPath, (char *const *)kargs);
+    });
 }
 
 @implementation KZIRootListController

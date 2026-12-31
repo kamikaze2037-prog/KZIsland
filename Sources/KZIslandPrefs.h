@@ -4,6 +4,7 @@
 FOUNDATION_EXPORT NSString *const kKZIslandPrefsDomain;
 FOUNDATION_EXPORT NSString *const kKZIslandPrefsChangedNotification;
 FOUNDATION_EXPORT NSString *const kKZIslandToggleExpandNotification;
+FOUNDATION_EXPORT NSString *const kKZIslandRespringNotification;
 
 typedef NS_ENUM(NSInteger, KZIslandIdleStyle) {
     KZIslandIdleStyleBlackPill = 0,

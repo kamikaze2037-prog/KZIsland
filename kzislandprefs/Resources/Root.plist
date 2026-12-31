@@ -8,9 +8,9 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>KZIsland v1.7.2 • StatusBar X Scale Fix</string>
+			<string>KZIsland v1.7.3 • Fix Tỷ lệ, CC Gap &amp; Respring</string>
 			<key>footerText</key>
-			<string>Sửa lỗi lệch tỷ lệ 1.5x trên status bar iPhone X (đồng hồ cắt bên trái, mất Wi-Fi/Pin bên phải) cho iPhone 7 iOS 15.8.8 và căn ngang thẳng hàng với viên Dynamic Island.</string>
+			<string>Sửa triệt để tỷ lệ status bar iPhone X (referenceScale/nativeDisplayWidth + kẹp biên vùng), khoảng gap Control Center, nháy pill giãn khi respring và nút Respring hoạt động trực tiếp trong SpringBoard.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -85,7 +85,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>KZIsland v1.7.2 — Pure OLED Black • 6 Notch Shapes • StatusBar X 1:1 Scale Fix • bởi KZ.</string>
+			<string>KZIsland v1.7.3 — Pure OLED Black • 6 Notch Shapes • StatusBar X Fix • CC Gap • Respring • bởi KZ.</string>
 		</dict>
 	</array>
 	<key>title</key>

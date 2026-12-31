@@ -79,14 +79,95 @@ static BOOL KZSBShouldReplaceProviderClass(Class cls) {
 
 @interface _UIStatusBar : UIView
 + (double)_effectiveScaleForVisualProviderClass:(Class)cls targetScreen:(UIScreen *)screen;
+- (CGAffineTransform)_effectiveScaleTransform;
 - (Class)_visualProviderClass;
 - (void)_setVisualProviderClass:(Class)cls;
 - (UIScreen *)_effectiveTargetScreen;
+- (UIView *)foregroundView;
+- (NSDictionary *)regions;
 @end
 
 @interface SBIconListGridLayoutConfiguration : NSObject
 - (NSUInteger)numberOfPortraitRows;
 @end
+
+@interface CCUIHeaderPocketView : UIView
+- (UIView *)statusBar;
+- (UIView *)sensorStatusView;
+@end
+
+static CGFloat KZSBScreenWidth(void) {
+    CGRect b = [UIScreen mainScreen].bounds;
+    CGFloat w = MIN(CGRectGetWidth(b), CGRectGetHeight(b));
+    return (w >= 300.0 && w <= 500.0) ? w : 375.0;
+}
+
+static CGFloat KZSBScreenNativeScale(void) {
+    CGFloat s = [UIScreen mainScreen].nativeScale;
+    return (s >= 1.0 && s <= 4.0) ? s : 2.0;
+}
+
+static CGFloat KZSBScreenNativeWidth(void) {
+    CGRect nb = [UIScreen mainScreen].nativeBounds;
+    CGFloat w = MIN(CGRectGetWidth(nb), CGRectGetHeight(nb));
+    return (w >= 600.0 && w <= 1600.0) ? w : (KZSBScreenWidth() * KZSBScreenNativeScale());
+}
+
+static CGRect KZSBVisibleBoundsInView(UIView *container, UIView *targetView) {
+    CGRect result = CGRectNull;
+    if (!container || !targetView) return result;
+    for (UIView *sub in container.subviews) {
+        if (sub.hidden || sub.alpha < 0.05) continue;
+        CGRect f = [container convertRect:sub.frame toView:targetView];
+        if (CGRectGetWidth(f) < 1.0 || CGRectGetHeight(f) < 1.0) continue;
+        // Recurse one level if wrapper view holds actual glyphs/icons
+        CGRect childUnion = CGRectNull;
+        if (sub.subviews.count > 0 && CGRectGetWidth(f) > 120.0) {
+            childUnion = KZSBVisibleBoundsInView(sub, targetView);
+        }
+        CGRect useRect = CGRectIsNull(childUnion) ? f : childUnion;
+        result = CGRectIsNull(result) ? useRect : CGRectUnion(result, useRect);
+    }
+    return result;
+}
+
+static void KZSBClampRegion(id region, UIView *statusBar, UIView *coordView, CGFloat refW, BOOL isLeading, CGFloat edgeMargin) {
+    if (!region || !statusBar || !coordView || refW < 280.0) return;
+    @try {
+        UIView *cv = nil;
+        @try { cv = [region valueForKey:@"contentView"]; } @catch (__unused NSException *e) {}
+        if (!cv || ![cv isKindOfClass:[UIView class]]) {
+            @try { cv = [region valueForKey:@"containerView"]; } @catch (__unused NSException *e) {}
+        }
+        if (!cv || ![cv isKindOfClass:[UIView class]] || cv.hidden || cv.alpha < 0.05) return;
+
+        // Reset before measuring so repeated layout passes never accumulate drift
+        cv.transform = CGAffineTransformIdentity;
+
+        CGRect vis = KZSBVisibleBoundsInView(cv, coordView);
+        if (CGRectIsNull(vis) || CGRectGetWidth(vis) < 2.0) return;
+
+        CGFloat dx = 0.0;
+        if (isLeading) {
+            if (CGRectGetMinX(vis) < edgeMargin) {
+                dx = edgeMargin - CGRectGetMinX(vis);
+            } else if (CGRectGetMinX(vis) > 64.0 && CGRectGetMaxX(vis) < refW * 0.42) {
+                dx = edgeMargin - CGRectGetMinX(vis);
+            }
+        } else {
+            CGFloat targetMaxX = refW - edgeMargin;
+            if (CGRectGetMaxX(vis) > targetMaxX) {
+                dx = targetMaxX - CGRectGetMaxX(vis);
+            } else if (CGRectGetMaxX(vis) < refW - 64.0 && CGRectGetMinX(vis) > refW * 0.58) {
+                dx = targetMaxX - CGRectGetMaxX(vis);
+            }
+        }
+
+        if (fabs(dx) > 0.5 && fabs(dx) < 240.0) {
+            cv.transform = CGAffineTransformMakeTranslation(dx, 0.0);
+        }
+    } @catch (__unused NSException *e) {}
+}
 
 #pragma mark - iPhone X Split Status Bar Selection (iOS 15.8.8 Real Entry Points!)
 
@@ -94,12 +175,18 @@ static BOOL KZSBShouldReplaceProviderClass(Class cls) {
 
 %hook _UIStatusBar
 
-// CRITICAL FIX for iPhone 7 (nativeScale 2.0) vs Split58/54/1125 (referenceScreenScale 3.0):
-// Without this, UIKitCore scales the entire status bar by 3.0 / 2.0 = 1.5x,
-// clipping the clock off the left edge and Wi-Fi/Battery off the right edge!
+// Guard against any 3x/2x scale transform on iPhone 7 (nativeScale 2.0)
 + (double)_effectiveScaleForVisualProviderClass:(Class)cls targetScreen:(UIScreen *)screen {
     if (KZSBIsPhoneScreen(screen)) {
         return 1.0;
+    }
+    return %orig;
+}
+
+- (CGAffineTransform)_effectiveScaleTransform {
+    UIScreen *screen = [self respondsToSelector:@selector(_effectiveTargetScreen)] ? [self _effectiveTargetScreen] : nil;
+    if (KZSBIsPhoneScreen(screen)) {
+        return CGAffineTransformIdentity;
     }
     return %orig;
 }
@@ -136,6 +223,52 @@ static BOOL KZSBShouldReplaceProviderClass(Class cls) {
         }
     }
     %orig;
+}
+
+- (void)layoutSubviews {
+    %orig;
+    @try {
+        UIScreen *screen = [self respondsToSelector:@selector(_effectiveTargetScreen)] ? [self _effectiveTargetScreen] : nil;
+        if (!KZSBIsPhoneScreen(screen)) return;
+
+        CGFloat barW = CGRectGetWidth(self.bounds);
+        CGFloat barH = CGRectGetHeight(self.bounds);
+        if (barW < 280.0 || barH < 10.0) return;
+
+        // Skip Control Center's expanded status bar (handled by CCGapFix)
+        Class ccCls = NSClassFromString(@"CCUIStatusBar");
+        if (ccCls && ([self.superview isKindOfClass:ccCls] || [self.superview.superview isKindOfClass:ccCls])) {
+            return;
+        }
+
+        CGFloat screenW = KZSBScreenWidth();
+        UIView *coordView = self;
+        CGFloat refW = barW;
+        if (self.window && CGRectGetWidth(self.window.bounds) >= 300.0 && CGRectGetWidth(self.window.bounds) <= 500.0) {
+            if (barW > CGRectGetWidth(self.window.bounds) + 1.0) {
+                coordView = self.window;
+                refW = CGRectGetWidth(self.window.bounds);
+            }
+        } else if (barW > screenW + 1.0) {
+            refW = screenW;
+        }
+
+        // Remove any residual 1.5x scale transform on foregroundView
+        UIView *fg = [self respondsToSelector:@selector(foregroundView)] ? [self foregroundView] : nil;
+        if (fg && !CGAffineTransformIsIdentity(fg.transform)) {
+            fg.transform = CGAffineTransformIdentity;
+            if (barW <= screenW + 2.0) {
+                fg.frame = self.bounds;
+            }
+        }
+
+        // Guarantee both ears sit cleanly inside [14pt, refW - 14pt] on iPhone 7
+        NSDictionary *regions = [self respondsToSelector:@selector(regions)] ? [self regions] : nil;
+        if ([regions isKindOfClass:[NSDictionary class]]) {
+            KZSBClampRegion(regions[@"leading"], self, coordView, refW, YES, 14.0);
+            KZSBClampRegion(regions[@"trailing"], self, coordView, refW, NO, 14.0);
+        }
+    } @catch (__unused NSException *e) {}
 }
 
 %end
@@ -187,8 +320,20 @@ static BOOL KZSBShouldReplaceProviderClass(Class cls) {
     return NO;
 }
 
++ (double)referenceScale {
+    return KZSBScreenNativeScale();
+}
+
++ (double)referenceWidth {
+    return KZSBScreenWidth();
+}
+
++ (double)nativeDisplayWidth {
+    return KZSBScreenNativeWidth();
+}
+
 + (double)referenceScreenScale {
-    return 2.0;
+    return KZSBScreenNativeScale();
 }
 
 + (Class)visualProviderSubclassForScreen:(UIScreen *)screen visualProviderInfo:(id)info {
@@ -214,6 +359,9 @@ static CGSize KZSBCalibrateNotchSize(CGSize orig) {
 %group CalibrateSplit58
 %hook _UIStatusBarVisualProvider_Split58
 + (BOOL)scalesWithScreenNativeScale { return NO; }
++ (double)referenceScale { return KZSBScreenNativeScale(); }
++ (double)referenceWidth { return KZSBScreenWidth(); }
++ (double)nativeDisplayWidth { return KZSBScreenNativeWidth(); }
 + (double)height { return 22.0; }
 + (CGSize)notchSize { return KZSBCalibrateNotchSize(%orig); }
 + (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
@@ -223,6 +371,9 @@ static CGSize KZSBCalibrateNotchSize(CGSize orig) {
 %group CalibrateSplit54
 %hook _UIStatusBarVisualProvider_Split54
 + (BOOL)scalesWithScreenNativeScale { return NO; }
++ (double)referenceScale { return KZSBScreenNativeScale(); }
++ (double)referenceWidth { return KZSBScreenWidth(); }
++ (double)nativeDisplayWidth { return KZSBScreenNativeWidth(); }
 + (double)height { return 22.0; }
 + (CGSize)notchSize { return KZSBCalibrateNotchSize(%orig); }
 + (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
@@ -232,6 +383,9 @@ static CGSize KZSBCalibrateNotchSize(CGSize orig) {
 %group CalibrateSplit1125
 %hook _UIStatusBarVisualProvider_Split1125
 + (BOOL)scalesWithScreenNativeScale { return NO; }
++ (double)referenceScale { return KZSBScreenNativeScale(); }
++ (double)referenceWidth { return KZSBScreenWidth(); }
++ (double)nativeDisplayWidth { return KZSBScreenNativeWidth(); }
 + (double)height { return 22.0; }
 + (CGSize)notchSize { return KZSBCalibrateNotchSize(%orig); }
 + (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
@@ -241,6 +395,9 @@ static CGSize KZSBCalibrateNotchSize(CGSize orig) {
 %group CalibrateSplit61
 %hook _UIStatusBarVisualProvider_Split61
 + (BOOL)scalesWithScreenNativeScale { return NO; }
++ (double)referenceScale { return KZSBScreenNativeScale(); }
++ (double)referenceWidth { return KZSBScreenWidth(); }
++ (double)nativeDisplayWidth { return KZSBScreenNativeWidth(); }
 + (double)height { return 22.0; }
 + (CGSize)notchSize { return KZSBCalibrateNotchSize(%orig); }
 + (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
@@ -250,6 +407,9 @@ static CGSize KZSBCalibrateNotchSize(CGSize orig) {
 %group CalibrateSplit1170
 %hook _UIStatusBarVisualProvider_Split1170
 + (BOOL)scalesWithScreenNativeScale { return NO; }
++ (double)referenceScale { return KZSBScreenNativeScale(); }
++ (double)referenceWidth { return KZSBScreenWidth(); }
++ (double)nativeDisplayWidth { return KZSBScreenNativeWidth(); }
 + (double)height { return 22.0; }
 + (CGSize)notchSize { return KZSBCalibrateNotchSize(%orig); }
 + (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
@@ -259,6 +419,9 @@ static CGSize KZSBCalibrateNotchSize(CGSize orig) {
 %group CalibrateSplit108
 %hook _UIStatusBarVisualProvider_Split108
 + (BOOL)scalesWithScreenNativeScale { return NO; }
++ (double)referenceScale { return KZSBScreenNativeScale(); }
++ (double)referenceWidth { return KZSBScreenWidth(); }
++ (double)nativeDisplayWidth { return KZSBScreenNativeWidth(); }
 + (double)height { return 22.0; }
 + (CGSize)notchSize { return KZSBCalibrateNotchSize(%orig); }
 + (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
@@ -344,6 +507,52 @@ static CGSize KZSBCalibrateNotchSize(CGSize orig) {
 
 %end
 
+%group CCGapFix
+
+%hook CCUIHeaderPocketView
+
+- (void)setFrame:(CGRect)frame {
+    if (CGRectGetHeight(frame) > 60.0 && frame.origin.y > -12.0) {
+        frame.origin.y = -12.0;
+    }
+    %orig(frame);
+}
+
+- (void)setEdgeInsets:(UIEdgeInsets)insets {
+    if (insets.top > 24.0) {
+        insets.top = 20.0;
+    }
+    %orig(insets);
+}
+
+- (double)additionalHeightForOrientation:(long long)orientation {
+    double h = %orig;
+    if (orientation == 1 && h > 24.0) {
+        return h - 24.0;
+    }
+    return h;
+}
+
+- (void)layoutSubviews {
+    %orig;
+    @try {
+        UIView *sb = [self respondsToSelector:@selector(statusBar)] ? [self statusBar] : nil;
+        if (!sb) return;
+        UIView *sv = [self respondsToSelector:@selector(sensorStatusView)] ? [self sensorStatusView] : nil;
+        BOOL hasSensor = (sv && !sv.hidden && sv.alpha > 0.05 && CGRectGetHeight(sv.frame) > 4.0);
+        CGFloat minAllowedY = hasSensor ? MAX(32.0, CGRectGetMaxY(sv.frame) + 4.0) : 24.0;
+        CGRect sbFrame = sb.frame;
+        if (sbFrame.origin.y > minAllowedY + 2.0) {
+            sbFrame.origin.y = minAllowedY;
+            sb.frame = sbFrame;
+        }
+    } @catch (__unused NSException *e) {}
+}
+
+%end
+
+%end
+
 #pragma mark - Constructor
 
 %ctor {
@@ -401,6 +610,9 @@ static CGSize KZSBCalibrateNotchSize(CGSize orig) {
             }
             if (NSClassFromString(@"CCUIStatusBar")) {
                 %init(CCStatusBarFix);
+            }
+            if (NSClassFromString(@"CCUIHeaderPocketView")) {
+                %init(CCGapFix);
             }
         }
     }

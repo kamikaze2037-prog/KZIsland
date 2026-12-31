@@ -171,6 +171,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
 @property (nonatomic, strong) NSDateFormatter *clockFormatter;
 
 @property (nonatomic, assign) BOOL started;
+@property (nonatomic, assign) NSTimeInterval launchTime;
 @property (nonatomic, assign) KZIslandMode overlayCardMode; // Idle = none; ExpandedMusic / FlashlightCard / TimerExpanded / QuickActions
 @property (nonatomic, assign) BOOL isTempDismissed;
 @property (nonatomic, assign) BOOL isLocked;
@@ -271,6 +272,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
 - (void)startIfNeeded {
     if (self.started) return;
     self.started = YES;
+    self.launchTime = CACurrentMediaTime();
 
     dispatch_async(dispatch_get_main_queue(), ^{
         [self setupWindow];
@@ -307,6 +309,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
 
     self.window.frame = [UIScreen mainScreen].bounds;
     self.window.backgroundColor = [UIColor clearColor];
+    self.window.hidden = YES;
     // Stay reliably above Lock Screen CoverSheet on iOS 15.8.8
     self.window.windowLevel = UIWindowLevelAlert + 500.0;
     self.window.passThroughEnabled = YES;
@@ -322,8 +325,12 @@ static AVSystemController *KZSharedAVSystemController(void) {
     [self.dismissBackdrop addTarget:self action:@selector(handleBackdropTap) forControlEvents:UIControlEventTouchUpInside];
     [self.rootVC.view addSubview:self.dismissBackdrop];
 
-    self.pillView = [[KZIslandPillView alloc] initWithFrame:CGRectMake(139.5, 2.0, 96.0, 22.0)];
+    CGFloat containerW = CGRectGetWidth(self.window.bounds);
+    if (containerW < 10.0) containerW = CGRectGetWidth([UIScreen mainScreen].bounds);
+    self.pillView = [[KZIslandPillView alloc] initWithFrame:CGRectMake((containerW - 96.0) * 0.5, 4.0, 96.0, 22.0)];
     self.pillView.delegate = self;
+    CGSize idleSize = [self.pillView desiredSizeForMode:KZIslandModeIdle containerWidth:containerW];
+    self.pillView.frame = CGRectMake((containerW - idleSize.width) * 0.5, [KZIslandPrefs sharedPrefs].offsetY, idleSize.width, idleSize.height);
     [self.rootVC.view addSubview:self.pillView];
 
     self.splitBubbleButton = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -843,7 +850,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
         return;
     }
 
-    self.window.hidden = NO;
+    BOOL wasWindowHidden = self.window.hidden;
     CGRect bounds = self.rootVC.view.bounds;
     if (CGRectGetWidth(bounds) < 10.0) bounds = [UIScreen mainScreen].bounds;
 
@@ -886,7 +893,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
     }
 
     KZIslandMode prevMode = self.pillView.currentMode;
-    [self.pillView transitionToMode:mode animated:animated];
+    [self.pillView transitionToMode:mode animated:(animated && !wasWindowHidden)];
 
     // If frame & alpha match (or already sitting in ExpandedMusic), skip spring bounce!
     BOOL frameMatches = CGRectEqualToRect(CGRectIntegral(self.pillView.frame), CGRectIntegral(targetFrame));
@@ -895,6 +902,10 @@ static AVSystemController *KZSharedAVSystemController(void) {
     if (frameMatches && alphaMatches && camMatches) {
         [self updateSplitBubbleForPrimaryMode:mode targetFrame:targetFrame];
         [self layoutCameraBubbleForMode:mode pillFrame:targetFrame showIdle:showDetachedCam];
+        if (wasWindowHidden) {
+            [self.pillView layoutIfNeeded];
+            self.window.hidden = NO;
+        }
         return;
     }
     if (mode == KZIslandModeExpandedMusic && prevMode == KZIslandModeExpandedMusic && !hideIdle) {
@@ -902,10 +913,14 @@ static AVSystemController *KZSharedAVSystemController(void) {
         self.pillView.alpha = targetAlpha;
         [self updateSplitBubbleForPrimaryMode:mode targetFrame:targetFrame];
         [self layoutCameraBubbleForMode:mode pillFrame:targetFrame showIdle:NO];
+        if (wasWindowHidden) {
+            [self.pillView layoutIfNeeded];
+            self.window.hidden = NO;
+        }
         return;
     }
 
-    if (animated) {
+    if (animated && !wasWindowHidden) {
         if (showDetachedCam) {
             self.cameraBubbleView.hidden = NO;
         }
@@ -927,6 +942,9 @@ static AVSystemController *KZSharedAVSystemController(void) {
         [self updateSplitBubbleForPrimaryMode:mode targetFrame:targetFrame];
         [self layoutCameraBubbleForMode:mode pillFrame:targetFrame showIdle:showDetachedCam];
         [self.pillView layoutIfNeeded];
+        if (wasWindowHidden) {
+            self.window.hidden = NO;
+        }
     }
 }
 
@@ -936,6 +954,9 @@ static AVSystemController *KZSharedAVSystemController(void) {
     if (![KZIslandPrefs sharedPrefs].enabled) return;
     if (self.isLocked && ![KZIslandPrefs sharedPrefs].showOnLockScreen) return;
     if (self.isLandscape && [KZIslandPrefs sharedPrefs].hideInLandscape) return;
+    if (mode != KZIslandModeIncomingCall && self.launchTime > 0 && (CACurrentMediaTime() - self.launchTime) < 2.5) {
+        return;
+    }
 
     self.isTempDismissed = NO;
     self.showingTransient = YES;
