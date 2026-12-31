@@ -22,6 +22,16 @@ typedef NS_ENUM(NSInteger, KZIslandVisualStyle) {
     KZIslandVisualStyleLightGlass = 5,    // iOS 26 Liquid Glass sáng
 };
 
+typedef NS_ENUM(NSInteger, KZIslandCameraColor) {
+    KZIslandCameraColorAppleNavy = 0,     // Xanh đậm Apple (mặc định)
+    KZIslandCameraColorBlack = 1,         // Đen thuần OLED
+    KZIslandCameraColorBlue = 2,          // Xanh dương
+    KZIslandCameraColorGreen = 3,         // Xanh lá
+    KZIslandCameraColorAmber = 4,         // Vàng / Cam
+    KZIslandCameraColorPurple = 5,        // Tím
+    KZIslandCameraColorSilver = 6,        // Trắng / Bạc
+};
+
 typedef NS_ENUM(NSInteger, KZIslandGestureAction) {
     KZIslandGestureActionNone = 0,
     KZIslandGestureActionExpandCollapse = 1,
@@ -43,6 +53,7 @@ typedef NS_ENUM(NSInteger, KZIslandGestureAction) {
 // Appearance & Styles
 @property (nonatomic, assign, readonly) KZIslandVisualStyle visualStyle;
 @property (nonatomic, assign, readonly) KZIslandIdleStyle idleStyle;
+@property (nonatomic, assign, readonly) KZIslandCameraColor cameraDotColor;
 @property (nonatomic, assign, readonly) BOOL alwaysShowClock;
 @property (nonatomic, assign, readonly) BOOL albumTintEnabled;
 @property (nonatomic, assign, readonly) CGFloat globalScale;

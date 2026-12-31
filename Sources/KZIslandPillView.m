@@ -925,13 +925,12 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
                            p.idleStyle == KZIslandIdleStyleClockBattery ||
                            (p.alwaysShowClock && p.idleStyle != KZIslandIdleStyleAutoHide));
         BOOL showBat = (p.idleStyle == KZIslandIdleStyleClockBattery);
-        BOOL dualCam = (p.idleStyle == KZIslandIdleStyleDualCamera);
 
         self.idleClockLabel.hidden = !wantsClock;
         self.idleBatteryLabel.hidden = !showBat;
-        // Always keep virtual camera lens visible beside the clock!
-        self.cameraDotView.hidden = NO;
-        self.sensorDotView.hidden = !dualCam;
+        // Virtual camera is now a standalone circular bubble next to the clock pill!
+        self.cameraDotView.hidden = YES;
+        self.sensorDotView.hidden = YES;
 
         UIColor *tint = p.albumTintEnabled ? self.accentColor : self.primaryTextColor;
         self.compactVisualizer.barColor = tint;
@@ -1035,36 +1034,25 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.innerRimLayer.path = innerRim.CGPath;
     [CATransaction commit];
 
-    // Idle: clock cleanly beside virtual camera cluster on the right
+    // Idle: clean clock pill (virtual camera now floats as its own dot beside the pill)
     self.idleView.frame = bounds;
-    CGFloat camSize = MAX(8.0, MIN(11.0, h * 0.46));
-    CGFloat sensSize = MAX(6.0, MIN(8.5, h * 0.34));
-    CGFloat camRightMargin = 7.0;
-    self.cameraDotView.frame = CGRectMake(w - camSize - camRightMargin, (h - camSize) * 0.5, camSize, camSize);
-    self.cameraDotView.layer.cornerRadius = camSize * 0.5;
-
-    CGFloat reservedRight = camSize + camRightMargin + 5.0;
-    if (!self.sensorDotView.hidden) {
-        self.sensorDotView.frame = CGRectMake(CGRectGetMinX(self.cameraDotView.frame) - sensSize - 4.0, (h - sensSize) * 0.5, sensSize, sensSize);
-        self.sensorDotView.layer.cornerRadius = sensSize * 0.5;
-        reservedRight += sensSize + 5.0;
-    }
-
     CGFloat dotSize = 5.0;
-    CGFloat leftPad = self.statusDotView.hidden ? 9.0 : 15.0;
+    CGFloat leftPad = self.statusDotView.hidden ? 10.0 : 16.0;
+    CGFloat rightPad = 10.0;
     self.statusDotView.frame = CGRectMake(7.0, (h - dotSize) * 0.5, dotSize, dotSize);
     self.statusDotView.layer.cornerRadius = dotSize * 0.5;
 
-    CGFloat availW = MAX(24.0, w - leftPad - reservedRight);
+    CGFloat availW = MAX(24.0, w - leftPad - rightPad);
     if (!self.idleBatteryLabel.hidden) {
-        CGFloat clockW = availW * 0.55;
+        CGFloat clockW = availW * 0.54;
         self.idleClockLabel.frame = CGRectMake(leftPad, 0, clockW, h);
         self.idleClockLabel.textAlignment = NSTextAlignmentLeft;
-        self.idleBatteryLabel.frame = CGRectMake(leftPad + clockW, 0, availW - clockW - 2.0, h);
+        self.idleBatteryLabel.frame = CGRectMake(leftPad + clockW, 0, availW - clockW, h);
         self.idleBatteryLabel.textAlignment = NSTextAlignmentRight;
     } else {
-        self.idleClockLabel.frame = CGRectMake(leftPad, 0, availW, h);
-        self.idleClockLabel.textAlignment = NSTextAlignmentLeft;
+        self.idleClockLabel.frame = CGRectMake(self.statusDotView.hidden ? 8.0 : leftPad, 0,
+                                               self.statusDotView.hidden ? MAX(24.0, w - 16.0) : availW, h);
+        self.idleClockLabel.textAlignment = NSTextAlignmentCenter;
     }
     CGFloat fontSize = MAX(10.0, MIN(13.5, h * 0.52));
     self.idleClockLabel.font = KZRoundedClockFont(fontSize, UIFontWeightSemibold);

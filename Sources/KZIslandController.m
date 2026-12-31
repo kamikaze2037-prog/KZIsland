@@ -153,6 +153,14 @@ static AVSystemController *KZSharedAVSystemController(void) {
 @property (nonatomic, strong) UIButton *splitBubbleButton;
 @property (nonatomic, assign) NSInteger splitBubbleKind; // 0=none, 1=flash, 2=timer, 3=rec
 
+// Standalone Virtual Camera Bubble floating right beside the clock pill in Idle mode
+@property (nonatomic, strong) UIView *cameraBubbleView;
+@property (nonatomic, strong) UIVisualEffectView *cameraBlurView;
+@property (nonatomic, strong) UIView *cameraTintView;
+@property (nonatomic, strong) UIView *cameraLensView;
+@property (nonatomic, strong) UIView *cameraGlintView;
+@property (nonatomic, strong) UIView *cameraSecondLensView;
+
 @property (nonatomic, strong) NSTimer *tickTimer;
 @property (nonatomic, strong) NSTimer *noticeDismissTimer;
 @property (nonatomic, strong) NSDateFormatter *clockFormatter;
@@ -165,6 +173,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
 
 @property (nonatomic, assign) BOOL hasMedia;
 @property (nonatomic, assign) BOOL isPlaying;
+@property (nonatomic, assign) BOOL deferredMediaRefreshPending;
 @property (nonatomic, copy) NSString *mediaTitle;
 @property (nonatomic, copy) NSString *mediaArtist;
 @property (nonatomic, strong) UIImage *mediaArtwork;
@@ -312,6 +321,39 @@ static AVSystemController *KZSharedAVSystemController(void) {
     self.splitBubbleButton.hidden = YES;
     [self.splitBubbleButton addTarget:self action:@selector(handleSplitBubbleTap) forControlEvents:UIControlEventTouchUpInside];
     [self.rootVC.view addSubview:self.splitBubbleButton];
+
+    // Standalone Virtual Camera Dot floating beside the clock pill in Idle mode
+    self.cameraBubbleView = [[UIView alloc] initWithFrame:CGRectMake(242.0, 2.0, 23.0, 23.0)];
+    self.cameraBubbleView.clipsToBounds = YES;
+    self.cameraBubbleView.layer.cornerCurve = kCACornerCurveContinuous;
+    self.cameraBubbleView.userInteractionEnabled = NO;
+
+    self.cameraBlurView = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
+    self.cameraBlurView.userInteractionEnabled = NO;
+    [self.cameraBubbleView addSubview:self.cameraBlurView];
+
+    self.cameraTintView = [[UIView alloc] init];
+    self.cameraTintView.userInteractionEnabled = NO;
+    [self.cameraBubbleView addSubview:self.cameraTintView];
+
+    self.cameraLensView = [[UIView alloc] init];
+    self.cameraLensView.userInteractionEnabled = NO;
+    self.cameraLensView.layer.borderWidth = 0.85;
+    [self.cameraBubbleView addSubview:self.cameraLensView];
+
+    self.cameraGlintView = [[UIView alloc] init];
+    self.cameraGlintView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.55];
+    self.cameraGlintView.userInteractionEnabled = NO;
+    [self.cameraLensView addSubview:self.cameraGlintView];
+
+    self.cameraSecondLensView = [[UIView alloc] init];
+    self.cameraSecondLensView.userInteractionEnabled = NO;
+    self.cameraSecondLensView.layer.borderWidth = 0.6;
+    self.cameraSecondLensView.hidden = YES;
+    [self.cameraBubbleView addSubview:self.cameraSecondLensView];
+
+    [self.rootVC.view addSubview:self.cameraBubbleView];
+    [self applyCameraBubbleStyle];
 
     self.window.interactiveView = self.pillView;
     self.window.hidden = NO;
@@ -561,10 +603,176 @@ static AVSystemController *KZSharedAVSystemController(void) {
         [[KZIslandPrefs sharedPrefs] reload];
         self.isTempDismissed = NO;
         [self.pillView applyPreferencesAnimated:YES];
+        [self applyCameraBubbleStyle];
         [self updateClock];
         [self refreshMediaInfo];
         [self updatePresentationAnimated:YES];
     });
+}
+
+#pragma mark - Standalone Virtual Camera Bubble
+
+- (void)applyCameraBubbleStyle {
+    if (!self.cameraBubbleView) return;
+    KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
+    KZIslandVisualStyle style = p.visualStyle;
+    BOOL light = (style == KZIslandVisualStyleLightGlass);
+
+    self.cameraBubbleView.layer.borderWidth = 0.0;
+    self.cameraBubbleView.layer.borderColor = [UIColor clearColor].CGColor;
+
+    switch (style) {
+        case KZIslandVisualStyleOLED:
+            self.cameraBlurView.hidden = YES;
+            self.cameraTintView.backgroundColor = [UIColor blackColor];
+            self.cameraTintView.alpha = p.backgroundAlpha;
+            if (p.showSubtleBorder) {
+                self.cameraBubbleView.layer.borderWidth = 0.6;
+                self.cameraBubbleView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.16].CGColor;
+            }
+            break;
+        case KZIslandVisualStyleLiquidGlass:
+            self.cameraBlurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
+            self.cameraBlurView.hidden = NO;
+            self.cameraBlurView.alpha = 1.0;
+            self.cameraTintView.backgroundColor = [UIColor colorWithRed:0.04 green:0.05 blue:0.08 alpha:0.16];
+            self.cameraTintView.alpha = 1.0;
+            self.cameraBubbleView.layer.borderWidth = 1.1;
+            self.cameraBubbleView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.42].CGColor;
+            break;
+        case KZIslandVisualStyleLightGlass:
+            self.cameraBlurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialLight];
+            self.cameraBlurView.hidden = NO;
+            self.cameraBlurView.alpha = 1.0;
+            self.cameraTintView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.14];
+            self.cameraTintView.alpha = 1.0;
+            self.cameraBubbleView.layer.borderWidth = 1.2;
+            self.cameraBubbleView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.78].CGColor;
+            break;
+        case KZIslandVisualStyleTitanium:
+            self.cameraBlurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark];
+            self.cameraBlurView.hidden = NO;
+            self.cameraBlurView.alpha = 1.0;
+            self.cameraTintView.backgroundColor = [UIColor colorWithRed:0.07 green:0.08 blue:0.11 alpha:0.32];
+            self.cameraTintView.alpha = 1.0;
+            self.cameraBubbleView.layer.borderWidth = 1.1;
+            self.cameraBubbleView.layer.borderColor = [UIColor colorWithRed:0.82 green:0.86 blue:0.92 alpha:0.55].CGColor;
+            break;
+        case KZIslandVisualStyleNeonGlow:
+            self.cameraBlurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
+            self.cameraBlurView.hidden = NO;
+            self.cameraBlurView.alpha = 1.0;
+            self.cameraTintView.backgroundColor = [UIColor colorWithWhite:0.02 alpha:0.28];
+            self.cameraTintView.alpha = 1.0;
+            self.cameraBubbleView.layer.borderWidth = 1.1;
+            self.cameraBubbleView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.38].CGColor;
+            break;
+        case KZIslandVisualStyleMinimal:
+            self.cameraBlurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
+            self.cameraBlurView.hidden = NO;
+            self.cameraBlurView.alpha = 1.0;
+            self.cameraTintView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.10];
+            self.cameraTintView.alpha = 1.0;
+            break;
+    }
+
+    UIColor *fill = nil;
+    UIColor *rim = nil;
+    CGFloat glintAlpha = 0.50;
+    switch (p.cameraDotColor) {
+        case KZIslandCameraColorBlack:
+            fill = [UIColor colorWithWhite:0.03 alpha:1.0];
+            rim = [UIColor colorWithWhite:(light ? 0.35 : 0.45) alpha:0.55];
+            glintAlpha = 0.28;
+            break;
+        case KZIslandCameraColorBlue:
+            fill = [UIColor colorWithRed:0.04 green:0.52 blue:1.0 alpha:1.0];
+            rim = [UIColor colorWithRed:0.45 green:0.78 blue:1.0 alpha:0.75];
+            glintAlpha = 0.65;
+            break;
+        case KZIslandCameraColorGreen:
+            fill = [UIColor colorWithRed:0.19 green:0.82 blue:0.35 alpha:1.0];
+            rim = [UIColor colorWithRed:0.56 green:0.95 blue:0.65 alpha:0.75];
+            glintAlpha = 0.62;
+            break;
+        case KZIslandCameraColorAmber:
+            fill = [UIColor colorWithRed:1.0 green:0.62 blue:0.04 alpha:1.0];
+            rim = [UIColor colorWithRed:1.0 green:0.82 blue:0.42 alpha:0.78];
+            glintAlpha = 0.60;
+            break;
+        case KZIslandCameraColorPurple:
+            fill = [UIColor colorWithRed:0.75 green:0.35 blue:0.95 alpha:1.0];
+            rim = [UIColor colorWithRed:0.88 green:0.65 blue:1.0 alpha:0.78];
+            glintAlpha = 0.65;
+            break;
+        case KZIslandCameraColorSilver:
+            fill = [UIColor colorWithRed:0.88 green:0.90 blue:0.94 alpha:1.0];
+            rim = [UIColor colorWithWhite:(light ? 0.50 : 1.0) alpha:0.85];
+            glintAlpha = 0.90;
+            break;
+        case KZIslandCameraColorAppleNavy:
+        default:
+            fill = [UIColor colorWithRed:0.06 green:0.10 blue:0.22 alpha:1.0];
+            rim = [UIColor colorWithRed:0.38 green:0.52 blue:0.78 alpha:0.68];
+            glintAlpha = 0.52;
+            break;
+    }
+
+    self.cameraLensView.backgroundColor = fill;
+    self.cameraLensView.layer.borderColor = rim.CGColor;
+    self.cameraGlintView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:glintAlpha];
+
+    if (style == KZIslandVisualStyleNeonGlow && p.cameraDotColor != KZIslandCameraColorBlack && p.cameraDotColor != KZIslandCameraColorAppleNavy) {
+        self.cameraBubbleView.layer.borderColor = [fill colorWithAlphaComponent:0.85].CGColor;
+    }
+
+    BOOL dualCam = (p.idleStyle == KZIslandIdleStyleDualCamera);
+    self.cameraSecondLensView.hidden = !dualCam;
+    self.cameraSecondLensView.backgroundColor = [UIColor colorWithWhite:(light ? 0.25 : 0.14) alpha:1.0];
+    self.cameraSecondLensView.layer.borderColor = [UIColor colorWithWhite:(light ? 0.5 : 0.35) alpha:0.55].CGColor;
+}
+
+- (CGFloat)cameraBubbleWidthForHeight:(CGFloat)h {
+    KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
+    return (p.idleStyle == KZIslandIdleStyleDualCamera) ? (h + 13.0) : h;
+}
+
+- (void)layoutCameraBubbleForMode:(KZIslandMode)mode pillFrame:(CGRect)pillFrame showIdle:(BOOL)showIdle {
+    if (!self.cameraBubbleView) return;
+    CGFloat d = CGRectGetHeight(pillFrame);
+    CGFloat camW = [self cameraBubbleWidthForHeight:d];
+    CGFloat camX = CGRectGetMaxX(pillFrame) + 6.0;
+    CGFloat camY = CGRectGetMinY(pillFrame);
+
+    CGRect targetCam = CGRectMake(camX, camY, camW, d);
+    self.cameraBubbleView.frame = targetCam;
+    self.cameraBubbleView.layer.cornerRadius = d * 0.5;
+    self.cameraBlurView.frame = self.cameraBubbleView.bounds;
+    self.cameraTintView.frame = self.cameraBubbleView.bounds;
+
+    BOOL dualCam = ([KZIslandPrefs sharedPrefs].idleStyle == KZIslandIdleStyleDualCamera);
+    CGFloat lensSize = MAX(8.5, MIN(12.5, d * 0.48));
+    CGFloat sensSize = MAX(6.0, MIN(8.5, d * 0.34));
+    if (dualCam) {
+        CGFloat groupW = sensSize + 5.0 + lensSize;
+        CGFloat startX = (camW - groupW) * 0.5;
+        self.cameraSecondLensView.hidden = NO;
+        self.cameraSecondLensView.frame = CGRectMake(startX, (d - sensSize) * 0.5, sensSize, sensSize);
+        self.cameraSecondLensView.layer.cornerRadius = sensSize * 0.5;
+        self.cameraLensView.frame = CGRectMake(startX + sensSize + 5.0, (d - lensSize) * 0.5, lensSize, lensSize);
+    } else {
+        self.cameraSecondLensView.hidden = YES;
+        self.cameraLensView.frame = CGRectMake((camW - lensSize) * 0.5, (d - lensSize) * 0.5, lensSize, lensSize);
+    }
+    self.cameraLensView.layer.cornerRadius = lensSize * 0.5;
+
+    CGFloat g = MAX(2.2, lensSize * 0.24);
+    self.cameraGlintView.frame = CGRectMake(lensSize * 0.22, lensSize * 0.20, g, g);
+    self.cameraGlintView.layer.cornerRadius = g * 0.5;
+
+    BOOL shouldShow = (mode == KZIslandModeIdle && showIdle);
+    self.cameraBubbleView.alpha = shouldShow ? 1.0 : 0.0;
+    self.cameraBubbleView.hidden = !shouldShow;
 }
 
 #pragma mark - Target Mode & Layout
@@ -641,6 +849,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
         self.overlayCardMode = KZIslandModeIdle;
         self.dismissBackdrop.hidden = YES;
         self.splitBubbleButton.hidden = YES;
+        self.cameraBubbleView.hidden = YES;
         self.window.interactiveView = self.pillView;
         self.window.hidden = YES;
         return;
@@ -653,13 +862,18 @@ static AVSystemController *KZSharedAVSystemController(void) {
     KZIslandMode mode = [self resolvedTargetMode];
     CGSize size = [self.pillView desiredSizeForMode:mode containerWidth:CGRectGetWidth(bounds)];
 
-    CGFloat x = (CGRectGetWidth(bounds) - size.width) * 0.5 + p.offsetX;
-    x = MAX(6.0, MIN(CGRectGetWidth(bounds) - size.width - 6.0, x));
-    CGFloat targetY = p.offsetY;
-    CGRect targetFrame = CGRectMake(x, targetY, size.width, size.height);
-
     BOOL hideIdle = (mode == KZIslandModeIdle && (p.idleStyle == KZIslandIdleStyleAutoHide || self.isTempDismissed));
     CGFloat targetAlpha = hideIdle ? 0.0 : 1.0;
+
+    // In Idle mode, center the [Clock Pill] + (6pt) + [Camera Dot] pair cleanly together!
+    CGFloat pairGap = (mode == KZIslandModeIdle && !hideIdle) ? 6.0 : 0.0;
+    CGFloat camW = (mode == KZIslandModeIdle && !hideIdle) ? [self cameraBubbleWidthForHeight:size.height] : 0.0;
+    CGFloat groupW = size.width + pairGap + camW;
+
+    CGFloat x = (CGRectGetWidth(bounds) - groupW) * 0.5 + p.offsetX;
+    x = MAX(6.0, MIN(CGRectGetWidth(bounds) - groupW - 6.0, x));
+    CGFloat targetY = p.offsetY;
+    CGRect targetFrame = CGRectMake(x, targetY, size.width, size.height);
 
     BOOL expanded = [self isExpandedCardMode:mode];
     if (expanded) {
@@ -684,18 +898,24 @@ static AVSystemController *KZSharedAVSystemController(void) {
     // If frame & alpha match (or already sitting in ExpandedMusic), skip spring bounce!
     BOOL frameMatches = CGRectEqualToRect(CGRectIntegral(self.pillView.frame), CGRectIntegral(targetFrame));
     BOOL alphaMatches = fabsf((float)(self.pillView.alpha - targetAlpha)) < 0.01f;
-    if (frameMatches && alphaMatches) {
+    BOOL camMatches = (self.cameraBubbleView.hidden == !(mode == KZIslandModeIdle && !hideIdle));
+    if (frameMatches && alphaMatches && camMatches) {
         [self updateSplitBubbleForPrimaryMode:mode targetFrame:targetFrame];
+        [self layoutCameraBubbleForMode:mode pillFrame:targetFrame showIdle:!hideIdle];
         return;
     }
     if (mode == KZIslandModeExpandedMusic && prevMode == KZIslandModeExpandedMusic && !hideIdle) {
         self.pillView.frame = targetFrame;
         self.pillView.alpha = targetAlpha;
         [self updateSplitBubbleForPrimaryMode:mode targetFrame:targetFrame];
+        [self layoutCameraBubbleForMode:mode pillFrame:targetFrame showIdle:NO];
         return;
     }
 
     if (animated) {
+        if (mode == KZIslandModeIdle && !hideIdle) {
+            self.cameraBubbleView.hidden = NO;
+        }
         [UIView animateWithDuration:0.46
                               delay:0.0
              usingSpringWithDamping:0.82
@@ -705,12 +925,14 @@ static AVSystemController *KZSharedAVSystemController(void) {
             self.pillView.frame = targetFrame;
             self.pillView.alpha = targetAlpha;
             [self updateSplitBubbleForPrimaryMode:mode targetFrame:targetFrame];
+            [self layoutCameraBubbleForMode:mode pillFrame:targetFrame showIdle:!hideIdle];
             [self.pillView layoutIfNeeded];
         } completion:nil];
     } else {
         self.pillView.frame = targetFrame;
         self.pillView.alpha = targetAlpha;
         [self updateSplitBubbleForPrimaryMode:mode targetFrame:targetFrame];
+        [self layoutCameraBubbleForMode:mode pillFrame:targetFrame showIdle:!hideIdle];
         [self.pillView layoutIfNeeded];
     }
 }
@@ -753,7 +975,16 @@ static AVSystemController *KZSharedAVSystemController(void) {
 #pragma mark - MediaRemote Integration (Anti-Flicker)
 
 - (void)handleMediaInfoDidChange {
-    if (CACurrentMediaTime() - self.lastMediaTapTime < 0.55) {
+    NSTimeInterval elapsed = CACurrentMediaTime() - self.lastMediaTapTime;
+    if (elapsed < 0.55) {
+        if (!self.deferredMediaRefreshPending) {
+            self.deferredMediaRefreshPending = YES;
+            double wait = MAX(0.08, 0.60 - elapsed);
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                self.deferredMediaRefreshPending = NO;
+                [self refreshMediaInfoWithArtwork:!self.hasRealArtwork];
+            });
+        }
         return;
     }
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -1302,6 +1533,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
     if (![KZIslandPrefs sharedPrefs].hideInScreenshots) return;
     dispatch_async(dispatch_get_main_queue(), ^{
         self.pillView.alpha = 0.0;
+        self.cameraBubbleView.alpha = 0.0;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.18 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             [self updatePresentationAnimated:YES];
         });
@@ -1722,16 +1954,44 @@ static AVSystemController *KZSharedAVSystemController(void) {
 
     BOOL newState = !self.isPlaying;
     self.isPlaying = newState;
+    if (newState) {
+        self.isTempDismissed = NO;
+        if (!self.hasMedia) {
+            if (self.mediaTitle.length > 0 || self.mediaArtist.length > 0 || self.hasRealArtwork) {
+                self.hasMedia = YES;
+            } else {
+                Class mcCls = NSClassFromString(@"SBMediaController");
+                SBMediaController *mc = mcCls ? (SBMediaController *)[mcCls sharedInstance] : nil;
+                if (mc && [mc respondsToSelector:@selector(hasTrack)] && [mc hasTrack]) {
+                    self.hasMedia = YES;
+                }
+            }
+        }
+    }
     [self.pillView updatePlayingStateOnly:newState];
 
     KZLoadMediaRemote();
     if (fn_MRSendCommand) {
         fn_MRSendCommand(kKZMRTogglePlayPause, nil);
-        return;
+    } else {
+        Class cls = NSClassFromString(@"SBMediaController");
+        SBMediaController *mc = cls ? (SBMediaController *)[cls sharedInstance] : nil;
+        if (mc && [mc respondsToSelector:@selector(togglePlayPauseForEventSource:)]) [mc togglePlayPauseForEventSource:0];
     }
-    Class cls = NSClassFromString(@"SBMediaController");
-    SBMediaController *mc = cls ? (SBMediaController *)[cls sharedInstance] : nil;
-    if (mc && [mc respondsToSelector:@selector(togglePlayPauseForEventSource:)]) [mc togglePlayPauseForEventSource:0];
+
+    // Immediately show CompactMusic when resuming from Idle/collapsed state
+    if (self.overlayCardMode != KZIslandModeExpandedMusic) {
+        [self updatePresentationAnimated:YES];
+    }
+
+    // Guaranteed post-debounce reconciliation with MediaRemote so pill never gets stuck!
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.65 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        __strong typeof(weakSelf) self = weakSelf;
+        if (!self) return;
+        self.deferredMediaRefreshPending = NO;
+        [self refreshMediaInfoWithArtwork:!self.hasRealArtwork];
+    });
 }
 
 - (void)islandPillDidTapNext {

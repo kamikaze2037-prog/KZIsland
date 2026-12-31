@@ -8,9 +8,9 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>KZIsland v1.4.2 • iOS 26 Edition</string>
+			<string>KZIsland v1.4.3 • iOS 26 Edition</string>
 			<key>footerText</key>
-			<string>Khôi phục hoạt ảnh mở/đóng trình phát nhạc mượt mà, hết nháy chữ Đang phát khi tạm dừng, tự lấy ảnh bìa app thứ 3 không cần kéo Control Center &amp; Quick Action gọn không nhãn chống bấm nhầm khi vuốt đóng.</string>
+			<string>Sửa lỗi dừng rồi phát lại nhạc bị mất trình phát trên đảo, tách chấm camera ảo thành 1 bong bóng riêng cạnh đồng hồ &amp; thêm 7 màu tuỳ chỉnh cho chấm camera ảo.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -85,7 +85,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>KZIsland v1.4.2 — Fluid Music Morph, Stable Title, Direct OptionalArtwork API &amp; Clean Icon-Only Quick Actions • bởi KZ.</string>
+			<string>KZIsland v1.4.3 — Pause/Resume Sync Fix, Standalone Virtual Camera Bubble &amp; 7 Camera Dot Colors • bởi KZ.</string>
 		</dict>
 	</array>
 	<key>title</key>

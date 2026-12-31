@@ -1,6 +1,6 @@
 Package: com.kz.kzisland
 Name: KZIsland
-Version: 1.4.2
+Version: 1.4.3
 Architecture: iphoneos-arm64e
 Description: Clean-room Dynamic Island & Virtual Notch tweak for iOS 15+ (RootHide). Optimized for iPhone 7 with Now Playing, Visualizer, Volume HUD, Live Notices, Gestures, and Vietnamese Settings.
 Maintainer: KZ
