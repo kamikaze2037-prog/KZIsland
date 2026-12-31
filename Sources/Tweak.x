@@ -59,6 +59,19 @@ static void KZToggleExpandCallback(CFNotificationCenterRef center,
 
 %end
 
+#pragma mark - Third-Party Artwork Capture (iOS 15 MediaControlsUI)
+
+%hook MRUArtworkView
+
+- (void)setArtworkImage:(UIImage *)image {
+    %orig;
+    if ([image isKindOfClass:[UIImage class]]) {
+        [[KZIslandController sharedInstance] handleCapturedArtwork:image];
+    }
+}
+
+%end
+
 #pragma mark - Ringer / Mute Switch (Suppress Stock HUD, Keep Dynamic Island)
 
 %hook SBRingerControl

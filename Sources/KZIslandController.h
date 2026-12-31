@@ -9,6 +9,7 @@
 - (void)toggleExpanded;
 - (void)handleMediaInfoDidChange;
 - (void)handleDirectNowPlayingInfo:(NSDictionary *)info;
+- (void)handleCapturedArtwork:(UIImage *)image;
 
 - (void)handleHardwareVolume:(float)volume;
 - (void)handleHardwareVolumeButtonDelta;

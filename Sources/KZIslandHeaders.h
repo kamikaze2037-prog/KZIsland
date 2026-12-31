@@ -119,3 +119,33 @@
 - (TUCall *)incomingCall;
 - (TUCall *)frontmostCall;
 @end
+
+@interface SBLockStateAggregator : NSObject
++ (instancetype)sharedInstance;
+- (NSUInteger)lockState;
+@end
+
+@interface MRUArtworkView : UIView
+- (void)setArtworkImage:(UIImage *)image;
+- (UIImage *)artworkImage;
+@end
+
+@interface MRPlaybackQueueRequest : NSObject
+- (instancetype)initWithRange:(NSRange)range;
+- (void)setIncludeMetadata:(BOOL)includeMetadata;
+- (void)setArtworkWidth:(double)width;
+- (void)setArtworkHeight:(double)height;
+- (void)setIncludeSections:(BOOL)includeSections;
+@end
+
+@interface MRContentItemArtwork : NSObject
+- (NSData *)imageData;
+@end
+
+@interface MRContentItem : NSObject
+- (MRContentItemArtwork *)artwork;
+@end
+
+@interface MRPlaybackQueue : NSObject
+- (NSArray<MRContentItem *> *)contentItems;
+@end

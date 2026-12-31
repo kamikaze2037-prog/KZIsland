@@ -17,7 +17,9 @@ static KZMRRegisterFn fn_MRRegister = NULL;
 static KZMRGetInfoFn fn_MRGetInfo = NULL;
 static KZMRGetPlayingFn fn_MRGetPlaying = NULL;
 static KZMRSetElapsedFn fn_MRSetElapsed = NULL;
+typedef void (*KZMRRequestQueueFn)(id, id, dispatch_queue_t, void (^)(id, NSError *));
 static KZMRSendCommandFn fn_MRSendCommand = NULL;
+static KZMRRequestQueueFn fn_MRRequestQueue = NULL;
 static CFStringRef sym_MRArtworkDataKey = NULL;
 static CFStringRef sym_MRTitleKey = NULL;
 static CFStringRef sym_MRArtistKey = NULL;
@@ -40,6 +42,7 @@ static void KZLoadMediaRemote(void) {
             fn_MRGetPlaying = (KZMRGetPlayingFn)dlsym(handle, "MRMediaRemoteGetNowPlayingApplicationIsPlaying");
             fn_MRSetElapsed = (KZMRSetElapsedFn)dlsym(handle, "MRMediaRemoteSetElapsedTime");
             fn_MRSendCommand = (KZMRSendCommandFn)dlsym(handle, "MRMediaRemoteSendCommand");
+            fn_MRRequestQueue = (KZMRRequestQueueFn)dlsym(handle, "MRMediaRemoteRequestNowPlayingPlaybackQueue");
 
             CFStringRef *p;
             if ((p = (CFStringRef *)dlsym(handle, "kMRMediaRemoteNowPlayingInfoArtworkData"))) sym_MRArtworkDataKey = *p;
@@ -60,6 +63,17 @@ static id KZMRInfoValue(NSDictionary *info, CFStringRef symKey, NSString *fallba
         if (v) return v;
     }
     return info[fallbackKey];
+}
+
+static BOOL KZDataLooksLikeImage(NSData *data) {
+    if (!data || data.length < 128) return NO;
+    const unsigned char *b = (const unsigned char *)data.bytes;
+    // JPEG (FF D8 FF), PNG (89 50 4E 47), WebP (RIFF....WEBP), GIF (47 49 46)
+    if (b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return YES;
+    if (b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) return YES;
+    if (b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F') return YES;
+    if (b[0] == 'G' && b[1] == 'I' && b[2] == 'F') return YES;
+    return NO;
 }
 
 static UIImage *KZExtractArtworkFromInfo(NSDictionary *info) {
@@ -84,6 +98,16 @@ static UIImage *KZExtractArtworkFromInfo(NSDictionary *info) {
         } else if ([v respondsToSelector:@selector(imageWithSize:)]) {
             UIImage *(*imgFn)(id, SEL, CGSize) = (UIImage *(*)(id, SEL, CGSize))objc_msgSend;
             UIImage *img = imgFn(v, @selector(imageWithSize:), CGSizeMake(240, 240));
+            if (img) return img;
+        }
+    }
+
+    // Last resort: scan any NSData/UIImage value in dict (handles custom 3rd-party artwork keys)
+    for (id key in info) {
+        id val = info[key];
+        if ([val isKindOfClass:[UIImage class]]) return (UIImage *)val;
+        if ([val isKindOfClass:[NSData class]] && KZDataLooksLikeImage((NSData *)val)) {
+            UIImage *img = [UIImage imageWithData:(NSData *)val];
             if (img) return img;
         }
     }
@@ -163,6 +187,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
 @property (nonatomic, assign) NSTimeInterval lastFlashlightDragTime;
 @property (nonatomic, assign) NSTimeInterval lastUnlockTime;
 @property (nonatomic, assign) BOOL isApplyingFlashlightCommand;
+@property (nonatomic, assign) BOOL deviceWasReallyLocked;
 @property (nonatomic, assign) BOOL hasRealArtwork;
 @property (nonatomic, copy) NSString *lastArtworkTrackKey;
 @property (nonatomic, assign) NSInteger artworkRetryCount;
@@ -490,7 +515,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
 
     if (self.showingTransient) return self.transientMode;
     if ([self isExpandedCardMode:self.overlayCardMode]) {
-        if (self.overlayCardMode == KZIslandModeExpandedMusic && (!p.nowPlayingEnabled || !self.hasMedia)) {
+        if (self.overlayCardMode == KZIslandModeExpandedMusic && !p.nowPlayingEnabled) {
             return KZIslandModeIdle;
         }
         return self.overlayCardMode;
@@ -588,10 +613,16 @@ static AVSystemController *KZSharedAVSystemController(void) {
 
     [self.pillView transitionToMode:mode animated:animated];
 
-    // If frame and alpha are already identical, skip redundant spring animation (prevents flicker!)
+    // If frame & alpha match (or already expanded in ExpandedMusic), skip spring bounce completely!
     BOOL frameMatches = CGRectEqualToRect(CGRectIntegral(self.pillView.frame), CGRectIntegral(targetFrame));
     BOOL alphaMatches = fabsf((float)(self.pillView.alpha - targetAlpha)) < 0.01f;
     if (frameMatches && alphaMatches) {
+        [self updateSplitBubbleForPrimaryMode:mode targetFrame:targetFrame];
+        return;
+    }
+    if (mode == KZIslandModeExpandedMusic && self.pillView.currentMode == KZIslandModeExpandedMusic && !hideIdle) {
+        self.pillView.frame = targetFrame;
+        self.pillView.alpha = targetAlpha;
         [self updateSplitBubbleForPrimaryMode:mode targetFrame:targetFrame];
         return;
     }
@@ -654,7 +685,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
 #pragma mark - MediaRemote Integration (Anti-Flicker)
 
 - (void)handleMediaInfoDidChange {
-    if (CACurrentMediaTime() - self.lastMediaTapTime < 0.20) {
+    if (CACurrentMediaTime() - self.lastMediaTapTime < 0.55) {
         return;
     }
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -667,8 +698,47 @@ static AVSystemController *KZSharedAVSystemController(void) {
         if (info && info.count > 0) {
             [self processNowPlayingDictionary:info fromMRCallback:NO];
         }
-        if (CACurrentMediaTime() - self.lastMediaTapTime >= 0.20) {
+        if (CACurrentMediaTime() - self.lastMediaTapTime >= 0.55) {
             [self refreshMediaInfo];
+        }
+    });
+}
+
+- (void)handleCapturedArtwork:(UIImage *)image {
+    if (!image) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        self.mediaArtwork = image;
+        self.hasRealArtwork = YES;
+        [self.pillView updateMediaTitle:self.mediaTitle
+                                 artist:self.mediaArtist
+                                artwork:self.mediaArtwork
+                              isPlaying:self.isPlaying
+                                elapsed:[self currentEstimatedElapsed]
+                               duration:self.mediaDuration
+                              routeName:self.currentAudioRouteName];
+    });
+}
+
+- (void)requestArtworkViaPlaybackQueue {
+    KZLoadMediaRemote();
+    Class reqCls = NSClassFromString(@"MRPlaybackQueueRequest");
+    if (!fn_MRRequestQueue || !reqCls) return;
+    MRPlaybackQueueRequest *req = [[reqCls alloc] initWithRange:NSMakeRange(0, 1)];
+    if (!req) return;
+    if ([req respondsToSelector:@selector(setIncludeMetadata:)]) [req setIncludeMetadata:YES];
+    if ([req respondsToSelector:@selector(setArtworkWidth:)]) [req setArtworkWidth:300.0];
+    if ([req respondsToSelector:@selector(setArtworkHeight:)]) [req setArtworkHeight:300.0];
+    fn_MRRequestQueue(req, nil, dispatch_get_main_queue(), ^(id queue, NSError *error) {
+        if (!queue || error || ![queue respondsToSelector:@selector(contentItems)]) return;
+        NSArray *items = [(MRPlaybackQueue *)queue contentItems];
+        MRContentItem *first = items.firstObject;
+        if (!first || ![first respondsToSelector:@selector(artwork)]) return;
+        MRContentItemArtwork *art = [first artwork];
+        if (!art || ![art respondsToSelector:@selector(imageData)]) return;
+        NSData *data = [art imageData];
+        if ([data isKindOfClass:[NSData class]] && data.length > 0) {
+            UIImage *img = [UIImage imageWithData:data];
+            if (img) [self handleCapturedArtwork:img];
         }
     });
 }
@@ -689,7 +759,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
 - (void)processNowPlayingDictionary:(NSDictionary *)info fromMRCallback:(BOOL)fromMR {
     KZLoadMediaRemote();
     if (!info || info.count == 0) {
-        if (fromMR) {
+        if (fromMR && self.overlayCardMode != KZIslandModeExpandedMusic && (CACurrentMediaTime() - self.lastMediaTapTime) > 1.2) {
             self.hasMedia = NO;
             self.isPlaying = NO;
             self.mediaTitle = nil;
@@ -697,9 +767,6 @@ static AVSystemController *KZSharedAVSystemController(void) {
             self.mediaArtwork = nil;
             self.hasRealArtwork = NO;
             self.lastArtworkTrackKey = nil;
-            if (self.overlayCardMode == KZIslandModeExpandedMusic) {
-                self.overlayCardMode = KZIslandModeIdle;
-            }
             [self updatePresentationAnimated:YES];
         }
         return;
@@ -743,6 +810,9 @@ static AVSystemController *KZSharedAVSystemController(void) {
         self.mediaArtwork = extracted;
         self.hasRealArtwork = YES;
     } else if (!self.hasRealArtwork) {
+        // Ask MediaRemote playback queue directly for 300x300 cover art (works for Spotify/YouTube/etc.)
+        [self requestArtworkViaPlaybackQueue];
+
         // Fallback to third-party app icon until real artwork arrives
         UIImage *appIcon = [self currentNowPlayingAppIconFallback];
         if (appIcon) self.mediaArtwork = appIcon;
@@ -765,7 +835,9 @@ static AVSystemController *KZSharedAVSystemController(void) {
 
     if (fromMR && fn_MRGetPlaying) {
         fn_MRGetPlaying(dispatch_get_main_queue(), ^(Boolean playing) {
-            self.isPlaying = (BOOL)playing;
+            if (CACurrentMediaTime() - self.lastMediaTapTime >= 0.55) {
+                self.isPlaying = (BOOL)playing;
+            }
             [self applyMediaToPill];
         });
     } else {
@@ -830,7 +902,10 @@ static AVSystemController *KZSharedAVSystemController(void) {
                            duration:self.mediaDuration
                           routeName:self.currentAudioRouteName];
     if (!self.showingTransient) {
-        [self updatePresentationAnimated:YES];
+        BOOL keepStatic = (self.overlayCardMode == KZIslandModeExpandedMusic && self.pillView.currentMode == KZIslandModeExpandedMusic);
+        if (!keepStatic) {
+            [self updatePresentationAnimated:YES];
+        }
     }
 }
 
@@ -1052,22 +1127,42 @@ static AVSystemController *KZSharedAVSystemController(void) {
     });
 }
 
+- (NSUInteger)realDeviceLockState {
+    Class cls = NSClassFromString(@"SBLockStateAggregator");
+    if (cls && [cls respondsToSelector:@selector(sharedInstance)]) {
+        SBLockStateAggregator *agg = (SBLockStateAggregator *)[cls sharedInstance];
+        if (agg && [agg respondsToSelector:@selector(lockState)]) {
+            return [agg lockState];
+        }
+    }
+    return 0;
+}
+
 - (void)handleLockStateChanged:(BOOL)locked {
     dispatch_async(dispatch_get_main_queue(), ^{
-        BOOL wasLocked = self.isLocked;
+        NSUInteger lockState = [self realDeviceLockState];
+        BOOL genuinelyLockedNow = (lockState != 0);
+
         self.isLocked = locked;
         self.lastBrightness = (float)[UIScreen mainScreen].brightness;
         self.hasRecordedBrightness = YES;
+
         if (locked) {
+            if (genuinelyLockedNow) {
+                self.deviceWasReallyLocked = YES;
+            }
             self.overlayCardMode = KZIslandModeIdle;
         } else {
             self.lastUnlockTime = CACurrentMediaTime();
         }
         [self updatePresentationAnimated:NO];
 
-        // Touch ID / Unlock animation pill on iPhone 7
-        if (wasLocked && !locked && [KZIslandPrefs sharedPrefs].touchIDNoticeEnabled) {
-            [self showNoticeSymbol:@"touchid" color:[UIColor systemGreenColor] title:@"Đã mở khoá" subtitle:@"Touch ID"];
+        // ONLY show Touch ID unlock when device was ACTUALLY passcode/biometric locked (NOT Notification Center pull!)
+        if (!locked && self.deviceWasReallyLocked && !genuinelyLockedNow) {
+            self.deviceWasReallyLocked = NO;
+            if ([KZIslandPrefs sharedPrefs].touchIDNoticeEnabled) {
+                [self showNoticeSymbol:@"touchid" color:[UIColor systemGreenColor] title:@"Đã mở khoá" subtitle:@"Touch ID"];
+            }
         }
     });
 }
