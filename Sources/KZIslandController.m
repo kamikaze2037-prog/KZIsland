@@ -176,6 +176,10 @@ static AVSystemController *KZSharedAVSystemController(void) {
 @property (nonatomic, assign) BOOL isTempDismissed;
 @property (nonatomic, assign) BOOL isLocked;
 @property (nonatomic, assign) BOOL isLandscape;
+@property (nonatomic, assign) BOOL bannerActive;
+@property (nonatomic, assign) NSTimeInterval bannerLastEventTime;
+@property (nonatomic, weak) id bannerManagerRef;
+@property (nonatomic, strong) NSHashTable *activeBanners;
 
 @property (nonatomic, assign) BOOL hasMedia;
 @property (nonatomic, assign) BOOL isPlaying;
@@ -263,6 +267,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
         _lastVolume = 0.5f;
         _overlayCardMode = KZIslandModeIdle;
         _artworkQueue = dispatch_queue_create("com.kz.kzisland.artwork", DISPATCH_QUEUE_SERIAL);
+        _activeBanners = [NSHashTable weakObjectsHashTable];
     }
     return self;
 }
@@ -620,6 +625,21 @@ static AVSystemController *KZSharedAVSystemController(void) {
     [self updateClock];
     [self checkActiveCall];
 
+    if (self.bannerActive) {
+        NSTimeInterval elapsed = CACurrentMediaTime() - self.bannerLastEventTime;
+        BOOL managerSaysNone = NO;
+        id mgr = self.bannerManagerRef;
+        if (mgr && [mgr respondsToSelector:@selector(isPresentingBanner)] && elapsed > 0.6) {
+            BOOL (*isPresFn)(id, SEL) = (BOOL (*)(id, SEL))objc_msgSend;
+            managerSaysNone = !isPresFn(mgr, @selector(isPresentingBanner));
+        }
+        if (managerSaysNone || elapsed > 12.0) {
+            [self.activeBanners removeAllObjects];
+            self.bannerActive = NO;
+            [self updatePresentationAnimated:YES];
+        }
+    }
+
     if (self.timerRunning && !self.timerPaused) {
         self.timerRemaining = MAX(0.0, self.timerRemaining - 1.0);
         [self.pillView configureTimerRemaining:self.timerRemaining total:self.timerTotal paused:NO];
@@ -855,6 +875,35 @@ static AVSystemController *KZSharedAVSystemController(void) {
         return;
     }
 
+    BOOL hideForBanner = (p.hideDuringNotifications && self.bannerActive && !self.hasIncomingCall);
+    if (hideForBanner) {
+        self.dismissBackdrop.hidden = YES;
+        self.window.interactiveView = nil;
+        self.window.secondaryInteractiveView = nil;
+        self.window.passThroughEnabled = NO;
+        if (animated && !self.window.hidden) {
+            [UIView animateWithDuration:0.18
+                                  delay:0.0
+                                options:UIViewAnimationOptionCurveEaseIn | UIViewAnimationOptionBeginFromCurrentState
+                             animations:^{
+                self.pillView.alpha = 0.0;
+                self.cameraBubbleView.alpha = 0.0;
+                self.splitBubbleButton.alpha = 0.0;
+            } completion:^(BOOL finished) {
+                if (self.bannerActive && [KZIslandPrefs sharedPrefs].hideDuringNotifications && !self.hasIncomingCall) {
+                    self.window.hidden = YES;
+                }
+            }];
+        } else {
+            self.pillView.alpha = 0.0;
+            self.cameraBubbleView.alpha = 0.0;
+            self.splitBubbleButton.alpha = 0.0;
+            self.window.hidden = YES;
+        }
+        return;
+    }
+
+    self.window.passThroughEnabled = YES;
     BOOL wasWindowHidden = self.window.hidden;
     CGRect bounds = self.rootVC.view.bounds;
     if (CGRectGetWidth(bounds) < 10.0) bounds = [UIScreen mainScreen].bounds;
@@ -867,6 +916,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
     BOOL shapeSupportsDetachedCam = (shape == KZIslandShapeDualHole) || (shape == KZIslandShapePill && !p.mergeCameraWithClock);
     BOOL showDetachedCam = (mode == KZIslandModeIdle && !hideIdle && shapeSupportsDetachedCam);
     CGFloat targetAlpha = hideIdle ? 0.0 : 1.0;
+    self.splitBubbleButton.alpha = 1.0;
 
     // When detached, center the [Clock Pill] + (6pt) + [Camera Dot] pair cleanly together!
     CGFloat pairGap = showDetachedCam ? 6.0 : 0.0;
@@ -2032,6 +2082,89 @@ static void KZSafeSetKVC(id obj, NSString *key, id value) {
 - (BOOL)shouldSuppressStockCallBanner {
     KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
     return p.enabled && p.callIndicatorEnabled && p.hideStockCallBanner;
+}
+
+#pragma mark - Auto-Hide During App Notification Banners
+
+- (BOOL)isIgnoredBannerPresentable:(id)presentable {
+    if (!presentable) return NO;
+    NSString *cls = NSStringFromClass([presentable class]);
+    if (!cls) return NO;
+    if ([cls containsString:@"InCall"] ||
+        [cls containsString:@"Ringer"] ||
+        [cls containsString:@"Volume"] ||
+        [cls containsString:@"HUD"]) {
+        return YES;
+    }
+    return NO;
+}
+
+- (void)restoreIslandAfterBannersIfNeeded {
+    if (!self.bannerActive) return;
+    self.bannerActive = NO;
+    [self.activeBanners removeAllObjects];
+    BOOL wasHidden = self.window.hidden;
+    [self updatePresentationAnimated:!wasHidden];
+    if (wasHidden && !self.window.hidden && [KZIslandPrefs sharedPrefs].enabled) {
+        CGFloat finalPillAlpha = self.pillView.alpha;
+        CGFloat finalCamAlpha = self.cameraBubbleView.alpha;
+        self.pillView.alpha = 0.0;
+        self.cameraBubbleView.alpha = 0.0;
+        self.splitBubbleButton.alpha = 0.0;
+        [UIView animateWithDuration:0.24
+                              delay:0.0
+                            options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState
+                         animations:^{
+            self.pillView.alpha = finalPillAlpha;
+            self.cameraBubbleView.alpha = finalCamAlpha;
+            self.splitBubbleButton.alpha = 1.0;
+        } completion:nil];
+    }
+}
+
+- (void)handleNotificationBannerWillPresent:(id)presentable manager:(id)manager {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (manager) self.bannerManagerRef = manager;
+        if (presentable && [self isIgnoredBannerPresentable:presentable]) return;
+        if (self.hasIncomingCall) return;
+        if (![KZIslandPrefs sharedPrefs].hideDuringNotifications) return;
+
+        if (presentable) {
+            [self.activeBanners addObject:presentable];
+        }
+        self.bannerLastEventTime = CACurrentMediaTime();
+        if (!self.bannerActive) {
+            self.bannerActive = YES;
+            [self updatePresentationAnimated:YES];
+        }
+    });
+}
+
+- (void)handleNotificationBannerWillDismiss:(id)presentable manager:(id)manager {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (manager) self.bannerManagerRef = manager;
+        if (presentable) {
+            [self.activeBanners removeObject:presentable];
+        }
+        self.bannerLastEventTime = CACurrentMediaTime();
+
+        BOOL managerStillPresenting = NO;
+        if (manager && [manager respondsToSelector:@selector(isPresentingBanner)]) {
+            BOOL (*isPresFn)(id, SEL) = (BOOL (*)(id, SEL))objc_msgSend;
+            managerStillPresenting = isPresFn(manager, @selector(isPresentingBanner));
+        }
+        if (self.activeBanners.count == 0 && !managerStillPresenting) {
+            [self restoreIslandAfterBannersIfNeeded];
+        }
+    });
+}
+
+- (void)handleAllNotificationBannersDismissed:(id)manager {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (manager) self.bannerManagerRef = manager;
+        self.bannerLastEventTime = CACurrentMediaTime();
+        [self restoreIslandAfterBannersIfNeeded];
+    });
 }
 
 #pragma mark - Actions & Gestures

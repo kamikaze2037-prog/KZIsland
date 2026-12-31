@@ -127,27 +127,6 @@ static void KZPerformRespring(void) {
     [self presentViewController:alert animated:YES completion:nil];
 }
 
-- (void)showStatusBarDiag {
-    CFPreferencesAppSynchronize((__bridge CFStringRef)kKZPrefsDomain);
-    CFPropertyListRef raw = CFPreferencesCopyAppValue(CFSTR("debugStatusBarInfo"),
-                                                      (__bridge CFStringRef)kKZPrefsDomain);
-    NSString *info = @"Chưa có dữ liệu. Hãy về Màn hình chính rồi mở lại mục này.";
-    if (raw) {
-        id obj = (__bridge_transfer id)raw;
-        if ([obj isKindOfClass:[NSString class]] && [(NSString *)obj length] > 0) {
-            info = (NSString *)obj;
-        }
-    }
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Thông số StatusBar X"
-                                                                   message:info
-                                                            preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Sao chép" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-        [UIPasteboard generalPasteboard].string = info;
-    }]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
-    [self presentViewController:alert animated:YES completion:nil];
-}
-
 @end
 
 @implementation KZIAppearanceController

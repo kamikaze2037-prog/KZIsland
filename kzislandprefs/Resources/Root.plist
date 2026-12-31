@@ -8,9 +8,9 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>KZIsland v1.7.6 • StatusBar X Split828 (Ổn định @2x)</string>
+			<string>KZIsland v1.8.0 • Auto-Hide Thông Báo</string>
 			<key>footerText</key>
-			<string>Bỏ hoàn toàn hack transform gây chớp/mất status bar, chuyển sang _UIStatusBarVisualProvider_Split828 gốc @2x chuẩn Little16 cho iPhone 7/8 (375x667@2x) kèm cân chỉnh notchSize và edgeInsets.</string>
+			<string>Đã gỡ bỏ hoàn toàn phần status bar iPhone X cho gọn nhẹ, ổn định. Thêm tính năng tự ẩn Dynamic Island khi thông báo ứng dụng đến và tự hiện lại khi hết thông báo.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -80,20 +80,12 @@
 			<key>action</key>
 			<string>resetDefaults</string>
 		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSButtonCell</string>
-			<key>label</key>
-			<string>Xem thông số StatusBar X (Debug)</string>
-			<key>action</key>
-			<string>showStatusBarDiag</string>
-		</dict>
 
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>KZIsland v1.7.6 — Pure OLED Black • 6 Notch Shapes • StatusBar X Split828 @2x • bởi KZ.</string>
+			<string>KZIsland v1.8.0 — Pure OLED Black • 6 Notch Shapes • Auto-Hide Notifications • bởi KZ.</string>
 		</dict>
 	</array>
 	<key>title</key>

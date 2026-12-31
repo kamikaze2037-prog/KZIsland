@@ -133,6 +133,35 @@ static void KZRespringCallback(CFNotificationCenterRef center,
 
 %end
 
+#pragma mark - Auto-Hide Dynamic Island During App Notification Banners
+
+%hook SBBannerManager
+
+- (void)presenter:(id)presenter willPresentPresentable:(id)presentable withTransitionCoordinator:(id)coordinator userInfo:(id)userInfo {
+    %orig;
+    [[KZIslandController sharedInstance] handleNotificationBannerWillPresent:presentable manager:self];
+}
+
+- (void)presenter:(id)presenter willDismissPresentable:(id)presentable withTransitionCoordinator:(id)coordinator userInfo:(id)userInfo {
+    %orig;
+    if (coordinator && [coordinator respondsToSelector:@selector(animateAlongsideTransition:completion:)]) {
+        [coordinator animateAlongsideTransition:nil completion:^(id context) {
+            [[KZIslandController sharedInstance] handleNotificationBannerWillDismiss:presentable manager:self];
+        }];
+    } else {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.22 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [[KZIslandController sharedInstance] handleNotificationBannerWillDismiss:presentable manager:self];
+        });
+    }
+}
+
+- (void)presenterRelinquishesVisibility:(id)presenter {
+    %orig;
+    [[KZIslandController sharedInstance] handleAllNotificationBannersDismissed:self];
+}
+
+%end
+
 #pragma mark - Ringer / Mute Switch (Suppress Stock HUD, Keep Dynamic Island)
 
 %hook SBRingerControl

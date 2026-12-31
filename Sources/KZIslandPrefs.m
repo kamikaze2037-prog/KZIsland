@@ -48,6 +48,7 @@ NSString *const kKZIslandRespringNotification = @"com.kz.kzisland/Respring";
 @property (nonatomic, assign) BOOL hideStockCallBanner;
 @property (nonatomic, assign) BOOL touchIDNoticeEnabled;
 @property (nonatomic, assign) BOOL clipboardNoticeEnabled;
+@property (nonatomic, assign) BOOL hideDuringNotifications;
 @property (nonatomic, assign) NSTimeInterval noticeDuration;
 
 @property (nonatomic, assign) KZIslandGestureAction singleTapAction;
@@ -155,6 +156,7 @@ static CGFloat KZFloatForKey(NSDictionary *dict, NSString *key, CGFloat fallback
     self.hideStockCallBanner = KZBoolForKey(d, @"hideStockCallBanner", YES);
     self.touchIDNoticeEnabled = KZBoolForKey(d, @"touchIDNoticeEnabled", YES);
     self.clipboardNoticeEnabled = KZBoolForKey(d, @"clipboardNoticeEnabled", YES);
+    self.hideDuringNotifications = KZBoolForKey(d, @"hideDuringNotifications", YES);
     self.noticeDuration = MAX(1.2, MIN(6.0, KZFloatForKey(d, @"noticeDuration", 2.3)));
 
     self.singleTapAction = (KZIslandGestureAction)KZIntForKey(d, @"singleTapAction", KZIslandGestureActionExpandCollapse);

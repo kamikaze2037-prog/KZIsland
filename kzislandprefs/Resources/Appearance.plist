@@ -51,51 +51,6 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>Thanh trạng thái iPhone X (Toàn hệ thống)</string>
-			<key>footerText</key>
-			<string>Áp dụng trên màn hình chính, màn hình khoá, Control Center và bên trong các ứng dụng. Nhớ bấm Respring sau khi bật/tắt mục này (tắt phần status bar ở HalFiPad/Little12 nếu có dùng để tránh xung đột).</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>default</key>
-			<true/>
-			<key>defaults</key>
-			<string>com.kz.kzisland</string>
-			<key>key</key>
-			<string>statusBarXEnabled</string>
-			<key>label</key>
-			<string>Bật status bar iPhone X (tách 2 bên)</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>default</key>
-			<true/>
-			<key>defaults</key>
-			<string>com.kz.kzisland</string>
-			<key>key</key>
-			<string>statusBarBatteryPercent</string>
-			<key>label</key>
-			<string>Hiện % pin bên trong biểu tượng pin</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>default</key>
-			<true/>
-			<key>defaults</key>
-			<string>com.kz.kzisland</string>
-			<key>key</key>
-			<string>statusBarHideBreadcrumb</string>
-			<key>label</key>
-			<string>Ẩn nút quay lại app (breadcrumb)</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
 			<string>Kiểu viên pill khi nghỉ (5 kiểu)</string>
 		</dict>
 		<dict>

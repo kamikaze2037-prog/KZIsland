@@ -19,6 +19,9 @@
 - (void)handleLockStateChanged:(BOOL)locked;
 - (void)handleAuthStateChanged:(BOOL)isAuthenticated;
 - (void)handleFocusChanged:(BOOL)enabled;
+- (void)handleNotificationBannerWillPresent:(id)presentable manager:(id)manager;
+- (void)handleNotificationBannerWillDismiss:(id)presentable manager:(id)manager;
+- (void)handleAllNotificationBannersDismissed:(id)manager;
 
 - (BOOL)shouldSuppressStockVolumeHUD;
 - (BOOL)shouldSuppressStockRingerHUD;

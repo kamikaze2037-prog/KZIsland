@@ -92,6 +92,7 @@ typedef NS_ENUM(NSInteger, KZIslandGestureAction) {
 @property (nonatomic, assign, readonly) BOOL hideStockCallBanner;
 @property (nonatomic, assign, readonly) BOOL touchIDNoticeEnabled;
 @property (nonatomic, assign, readonly) BOOL clipboardNoticeEnabled;
+@property (nonatomic, assign, readonly) BOOL hideDuringNotifications;
 @property (nonatomic, assign, readonly) NSTimeInterval noticeDuration;
 
 // Gestures
