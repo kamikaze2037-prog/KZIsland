@@ -108,11 +108,20 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 @property (nonatomic, strong) UIProgressView *brightnessProgressView;
 @property (nonatomic, strong) UILabel *brightnessPercentLabel;
 
-// Call pill
+// Call pill (active)
 @property (nonatomic, strong) UIView *callView;
 @property (nonatomic, strong) UIImageView *callIconView;
 @property (nonatomic, strong) UILabel *callNameLabel;
 @property (nonatomic, strong) UILabel *callTimerLabel;
+
+// Incoming Call Banner with Answer & Decline buttons
+@property (nonatomic, strong) UIView *incomingCallView;
+@property (nonatomic, strong) UIView *incomingAvatarBadge;
+@property (nonatomic, strong) UIImageView *incomingAvatarIcon;
+@property (nonatomic, strong) UILabel *incomingCallerLabel;
+@property (nonatomic, strong) UILabel *incomingSubtitleLabel;
+@property (nonatomic, strong) UIButton *incomingDeclineButton;
+@property (nonatomic, strong) UIButton *incomingAnswerButton;
 
 // Flashlight panel matching reference screenshot
 @property (nonatomic, strong) KZIslandFlashlightView *flashlightView;
@@ -131,14 +140,20 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 @property (nonatomic, strong) UIButton *timerCancelButton;
 @property (nonatomic, strong) UIStackView *timerPresetStack;
 
-// Quick Actions Deck
+// Quick Actions Deck (5 adaptive Liquid Glass tiles)
 @property (nonatomic, strong) UIView *quickActionsView;
 @property (nonatomic, strong) NSArray<UIButton *> *quickButtons;
+@property (nonatomic, strong) NSArray<UIImageView *> *quickIconViews;
+@property (nonatomic, strong) NSArray<UILabel *> *quickTitleLabels;
+@property (nonatomic, assign) BOOL qaFlashOn;
+@property (nonatomic, assign) BOOL qaMuted;
+@property (nonatomic, assign) BOOL qaTimerRunning;
 
 @property (nonatomic, strong) UIColor *accentColor;
 @property (nonatomic, strong) UIColor *currentNoticeColor;
 @property (nonatomic, strong) UIColor *primaryTextColor;
 @property (nonatomic, strong) UIColor *secondaryTextColor;
+@property (nonatomic, assign) BOOL isLightStyle;
 @property (nonatomic, assign) BOOL isPlaying;
 @property (nonatomic, assign) BOOL isScrubbing;
 @property (nonatomic, assign) NSTimeInterval currentDuration;
@@ -168,6 +183,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
         [self setupVolumeView];
         [self setupBrightnessView];
         [self setupCallView];
+        [self setupIncomingCallView];
         [self setupFlashlightView];
         [self setupTimerViews];
         [self setupQuickActionsView];
@@ -473,6 +489,72 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     [self.callView addSubview:self.callTimerLabel];
 }
 
+- (UIButton *)makeCallActionButton:(NSString *)symbolName bgColor:(UIColor *)bgColor action:(SEL)action {
+    UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
+    btn.backgroundColor = bgColor;
+    btn.tintColor = [UIColor whiteColor];
+    btn.layer.cornerRadius = 19.0;
+    btn.clipsToBounds = YES;
+    btn.adjustsImageWhenHighlighted = NO;
+    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightSemibold];
+    UIImage *img = [[UIImage systemImageNamed:symbolName withConfiguration:cfg] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    [btn setImage:img forState:UIControlStateNormal];
+    [btn addTarget:self action:@selector(handleTileTouchDown:) forControlEvents:UIControlEventTouchDown];
+    [btn addTarget:self action:@selector(handleTileTouchUp:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel | UIControlEventTouchDragExit];
+    [btn addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    return btn;
+}
+
+- (void)setupIncomingCallView {
+    self.incomingCallView = [[UIView alloc] init];
+    [self.contentContainer addSubview:self.incomingCallView];
+
+    self.incomingAvatarBadge = [[UIView alloc] init];
+    self.incomingAvatarBadge.backgroundColor = [UIColor colorWithRed:0.18 green:0.82 blue:0.35 alpha:0.24];
+    self.incomingAvatarBadge.layer.borderColor = [UIColor colorWithRed:0.28 green:0.88 blue:0.44 alpha:0.55].CGColor;
+    self.incomingAvatarBadge.layer.borderWidth = 0.8;
+    self.incomingAvatarBadge.layer.cornerRadius = 21.0;
+    [self.incomingCallView addSubview:self.incomingAvatarBadge];
+
+    UIImageSymbolConfiguration *avCfg = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightSemibold];
+    self.incomingAvatarIcon = [[UIImageView alloc] initWithImage:[[UIImage systemImageNamed:@"phone.fill" withConfiguration:avCfg] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate]];
+    self.incomingAvatarIcon.contentMode = UIViewContentModeScaleAspectFit;
+    self.incomingAvatarIcon.tintColor = [UIColor systemGreenColor];
+    [self.incomingAvatarBadge addSubview:self.incomingAvatarIcon];
+
+    self.incomingCallerLabel = [[UILabel alloc] init];
+    self.incomingCallerLabel.font = [UIFont systemFontOfSize:14.5 weight:UIFontWeightSemibold];
+    self.incomingCallerLabel.textColor = [UIColor whiteColor];
+    self.incomingCallerLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+    self.incomingCallerLabel.text = @"Cuộc gọi đến";
+    [self.incomingCallView addSubview:self.incomingCallerLabel];
+
+    self.incomingSubtitleLabel = [[UILabel alloc] init];
+    self.incomingSubtitleLabel.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightMedium];
+    self.incomingSubtitleLabel.textColor = [UIColor colorWithRed:0.35 green:0.92 blue:0.52 alpha:1.0];
+    self.incomingSubtitleLabel.text = @"Cuộc gọi đến";
+    [self.incomingCallView addSubview:self.incomingSubtitleLabel];
+
+    self.incomingDeclineButton = [self makeCallActionButton:@"phone.down.fill" bgColor:[UIColor systemRedColor] action:@selector(handleDeclineCallTap)];
+    self.incomingAnswerButton = [self makeCallActionButton:@"phone.fill" bgColor:[UIColor systemGreenColor] action:@selector(handleAnswerCallTap)];
+    [self.incomingCallView addSubview:self.incomingDeclineButton];
+    [self.incomingCallView addSubview:self.incomingAnswerButton];
+}
+
+- (void)handleTileTouchDown:(UIButton *)btn {
+    [UIView animateWithDuration:0.09 delay:0 options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState animations:^{
+        btn.transform = CGAffineTransformMakeScale(0.88, 0.88);
+        btn.alpha = 0.72;
+    } completion:nil];
+}
+
+- (void)handleTileTouchUp:(UIButton *)btn {
+    [UIView animateWithDuration:0.20 delay:0 usingSpringWithDamping:0.65 initialSpringVelocity:0.5 options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState animations:^{
+        btn.transform = CGAffineTransformIdentity;
+        btn.alpha = 1.0;
+    } completion:nil];
+}
+
 - (void)setupFlashlightView {
     self.flashlightView = [[KZIslandFlashlightView alloc] init];
     self.flashlightView.delegate = self;
@@ -570,24 +652,54 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.quickActionsView = [[UIView alloc] init];
     [self.contentContainer addSubview:self.quickActionsView];
 
-    NSArray *icons = @[@"flashlight.off.fill", @"timer", @"bell.fill", @"gearshape.fill"];
-    NSArray *titles = @[@"Đèn pin", @"Hẹn giờ", @"Chuông", @"Cài đặt"];
-    NSMutableArray *arr = [NSMutableArray array];
+    NSArray *icons = @[@"flashlight.off.fill", @"timer", @"bell.fill", @"camera.viewfinder", @"gearshape.fill"];
+    NSArray *titles = @[@"Đèn pin", @"Hẹn giờ", @"Im lặng", @"Chụp MH", @"Cài đặt"];
+    NSMutableArray<UIButton *> *btns = [NSMutableArray array];
+    NSMutableArray<UIImageView *> *iconViews = [NSMutableArray array];
+    NSMutableArray<UILabel *> *labels = [NSMutableArray array];
+
+    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightSemibold];
     for (NSUInteger i = 0; i < icons.count; i++) {
-        UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
-        btn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.12];
-        btn.tintColor = [UIColor whiteColor];
-        btn.layer.cornerRadius = 16.0;
+        UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
+        btn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.11];
+        btn.layer.cornerRadius = 15.0;
         btn.layer.cornerCurve = kCACornerCurveContinuous;
+        btn.layer.borderWidth = 0.75;
+        btn.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.18].CGColor;
+        btn.clipsToBounds = YES;
+        btn.adjustsImageWhenHighlighted = NO;
         btn.tag = (NSInteger)i;
-        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightSemibold];
-        [btn setImage:[UIImage systemImageNamed:icons[i] withConfiguration:cfg] forState:UIControlStateNormal];
         btn.accessibilityLabel = titles[i];
+
+        UIImageView *iv = [[UIImageView alloc] init];
+        iv.contentMode = UIViewContentModeScaleAspectFit;
+        iv.userInteractionEnabled = NO;
+        iv.image = [[UIImage systemImageNamed:icons[i] withConfiguration:cfg] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+        iv.tintColor = [UIColor whiteColor];
+        [btn addSubview:iv];
+
+        UILabel *lbl = [[UILabel alloc] init];
+        lbl.text = titles[i];
+        lbl.font = KZRoundedClockFont(9.5, UIFontWeightSemibold);
+        lbl.textAlignment = NSTextAlignmentCenter;
+        lbl.textColor = [UIColor whiteColor];
+        lbl.adjustsFontSizeToFitWidth = YES;
+        lbl.minimumScaleFactor = 0.75;
+        lbl.userInteractionEnabled = NO;
+        [btn addSubview:lbl];
+
+        [btn addTarget:self action:@selector(handleTileTouchDown:) forControlEvents:UIControlEventTouchDown];
+        [btn addTarget:self action:@selector(handleTileTouchUp:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel | UIControlEventTouchDragExit];
         [btn addTarget:self action:@selector(handleQuickActionTap:) forControlEvents:UIControlEventTouchUpInside];
+
         [self.quickActionsView addSubview:btn];
-        [arr addObject:btn];
+        [btns addObject:btn];
+        [iconViews addObject:iv];
+        [labels addObject:lbl];
     }
-    self.quickButtons = [arr copy];
+    self.quickButtons = [btns copy];
+    self.quickIconViews = [iconViews copy];
+    self.quickTitleLabels = [labels copy];
 }
 
 #pragma mark - Sizing
@@ -611,6 +723,8 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
             return CGSizeMake(MIN(maxW, 216.0 * s), MAX(28.0, 32.0 * s));
         case KZIslandModeActiveCall:
             return CGSizeMake(MIN(maxW, 220.0 * s), MAX(28.0, 32.0 * s));
+        case KZIslandModeIncomingCall:
+            return CGSizeMake(MIN(maxW, MAX(304.0, 342.0 * s)), MAX(62.0, 68.0 * s));
         case KZIslandModeFlashlightCard:
             // Sleek compact Dynamic Island flashlight card
             return CGSizeMake(MIN(containerWidth - 20.0, 246.0), 188.0);
@@ -620,7 +734,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
             // Fixed spacious height so buttons & preset chips NEVER overlap at any scale
             return CGSizeMake(MIN(maxW, MAX(286.0, 316.0 * s)), 166.0);
         case KZIslandModeQuickActions:
-            return CGSizeMake(MIN(maxW, 292.0 * s), MAX(68.0, 74.0 * s));
+            return CGSizeMake(MIN(maxW, MAX(308.0, 336.0 * s)), 82.0);
     }
 }
 
@@ -631,6 +745,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     KZIslandVisualStyle style = p.visualStyle;
     BOOL isFlashlight = (self.currentMode == KZIslandModeFlashlightCard);
     BOOL light = (!isFlashlight && style == KZIslandVisualStyleLightGlass);
+    self.isLightStyle = light;
 
     self.primaryTextColor = light ? [UIColor colorWithWhite:0.08 alpha:1.0] : [UIColor whiteColor];
     self.secondaryTextColor = light ? [UIColor colorWithWhite:0.25 alpha:0.9] : [UIColor colorWithWhite:0.74 alpha:1.0];
@@ -781,6 +896,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.idleClockLabel.textColor = self.primaryTextColor;
     self.expandedTitleLabel.textColor = self.primaryTextColor;
     self.expandedArtistLabel.textColor = self.secondaryTextColor;
+    self.routeBadgeLabel.textColor = self.secondaryTextColor;
     self.elapsedLabel.textColor = self.secondaryTextColor;
     self.remainingLabel.textColor = self.secondaryTextColor;
     self.prevButton.tintColor = self.primaryTextColor;
@@ -790,8 +906,26 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.volumePercentLabel.textColor = self.primaryTextColor;
     self.brightnessPercentLabel.textColor = self.primaryTextColor;
     self.callNameLabel.textColor = self.primaryTextColor;
+    self.incomingCallerLabel.textColor = self.primaryTextColor;
+    self.incomingSubtitleLabel.textColor = light ? [UIColor colorWithRed:0.06 green:0.56 blue:0.22 alpha:1.0]
+                                                 : [UIColor colorWithRed:0.35 green:0.92 blue:0.52 alpha:1.0];
     self.timerBigLabel.textColor = self.primaryTextColor;
     self.timerCancelButton.tintColor = self.primaryTextColor;
+    self.timerCancelButton.backgroundColor = light ? [UIColor colorWithWhite:0.0 alpha:0.08] : [UIColor colorWithWhite:1.0 alpha:0.15];
+    for (UIView *sub in self.timerPresetStack.arrangedSubviews) {
+        if ([sub isKindOfClass:[UIButton class]]) {
+            UIButton *b = (UIButton *)sub;
+            b.backgroundColor = light ? [UIColor colorWithWhite:0.0 alpha:0.08] : [UIColor colorWithWhite:1.0 alpha:0.14];
+            [b setTitleColor:self.primaryTextColor forState:UIControlStateNormal];
+        }
+    }
+    UIColor *trackCol = light ? [UIColor colorWithWhite:0.0 alpha:0.14] : [UIColor colorWithWhite:1.0 alpha:0.20];
+    self.progressBar.trackColor = trackCol;
+    self.volumeProgressView.trackTintColor = trackCol;
+    self.brightnessProgressView.trackTintColor = trackCol;
+    self.timerProgressBar.trackTintColor = trackCol;
+
+    [self refreshQuickActionAppearance];
 }
 
 - (void)applyPreferencesAnimated:(BOOL)animated {
@@ -839,6 +973,8 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
         self.layer.cornerRadius = 28.0;
     } else if (self.currentMode == KZIslandModeQuickActions) {
         self.layer.cornerRadius = 26.0;
+    } else if (self.currentMode == KZIslandModeIncomingCall) {
+        self.layer.cornerRadius = MIN(32.0, CGRectGetHeight(self.bounds) * 0.5);
     } else if (self.currentMode == KZIslandModeIdle) {
         self.layer.cornerRadius = MIN(p.cornerRadius, CGRectGetHeight(self.bounds) * 0.5);
     } else {
@@ -957,11 +1093,32 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.brightnessPercentLabel.frame = CGRectMake(w - 44.0, 0, 34.0, h);
     self.brightnessProgressView.frame = CGRectMake(34.0, (h - 5.5) * 0.5, MAX(40.0, w - 82.0), 5.5);
 
-    // Call
+    // Call (active)
     self.callView.frame = bounds;
     self.callIconView.frame = CGRectMake(12.0, (h - 17.0) * 0.5, 17.0, 17.0);
     self.callTimerLabel.frame = CGRectMake(w - 62.0, 0, 50.0, h);
     self.callNameLabel.frame = CGRectMake(35.0, 0, MAX(40.0, w - 99.0), h);
+
+    // Incoming Call Banner
+    self.incomingCallView.frame = bounds;
+    CGFloat avSide = 42.0;
+    self.incomingAvatarBadge.frame = CGRectMake(13.0, (h - avSide) * 0.5, avSide, avSide);
+    self.incomingAvatarBadge.layer.cornerRadius = avSide * 0.5;
+    self.incomingAvatarIcon.frame = CGRectMake(10.0, 10.0, avSide - 20.0, avSide - 20.0);
+
+    CGFloat callBtn = 38.0;
+    CGFloat ansX = w - callBtn - 13.0;
+    CGFloat decX = ansX - callBtn - 10.0;
+    self.incomingAnswerButton.frame = CGRectMake(ansX, (h - callBtn) * 0.5, callBtn, callBtn);
+    self.incomingAnswerButton.layer.cornerRadius = callBtn * 0.5;
+    self.incomingDeclineButton.frame = CGRectMake(decX, (h - callBtn) * 0.5, callBtn, callBtn);
+    self.incomingDeclineButton.layer.cornerRadius = callBtn * 0.5;
+
+    CGFloat callTextX = 13.0 + avSide + 11.0;
+    CGFloat callTextW = MAX(40.0, decX - callTextX - 10.0);
+    CGFloat midY = h * 0.5;
+    self.incomingCallerLabel.frame = CGRectMake(callTextX, midY - 17.0, callTextW, 19.0);
+    self.incomingSubtitleLabel.frame = CGRectMake(callTextX, midY + 2.0, callTextW, 15.0);
 
     // Flashlight panel
     self.flashlightView.frame = bounds;
@@ -984,14 +1141,25 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 
     self.timerPresetStack.frame = CGRectMake(18.0, 118.0, w - 36.0, 30.0);
 
-    // Quick Actions
+    // Quick Actions (5 adaptive tiles with icon + Vietnamese caption)
     self.quickActionsView.frame = bounds;
-    CGFloat pad = 12.0;
-    CGFloat gap = 10.0;
-    CGFloat btnW = (w - pad * 2 - gap * 3) / 4.0;
-    CGFloat btnH = h - pad * 2;
-    for (NSUInteger i = 0; i < self.quickButtons.count; i++) {
-        self.quickButtons[i].frame = CGRectMake(pad + i * (btnW + gap), pad, btnW, btnH);
+    NSUInteger count = self.quickButtons.count;
+    if (count > 0) {
+        CGFloat padX = 11.0;
+        CGFloat padY = 11.0;
+        CGFloat gap = 7.0;
+        CGFloat btnW = (w - padX * 2 - gap * (count - 1)) / (CGFloat)count;
+        CGFloat btnH = h - padY * 2;
+        for (NSUInteger i = 0; i < count; i++) {
+            UIButton *btn = self.quickButtons[i];
+            btn.frame = CGRectMake(padX + i * (btnW + gap), padY, btnW, btnH);
+            if (i < self.quickIconViews.count) {
+                self.quickIconViews[i].frame = CGRectMake((btnW - 22.0) * 0.5, MAX(6.0, btnH * 0.16), 22.0, 22.0);
+            }
+            if (i < self.quickTitleLabels.count) {
+                self.quickTitleLabels[i].frame = CGRectMake(2.0, btnH - 18.0, btnW - 4.0, 14.0);
+            }
+        }
     }
 }
 
@@ -1140,6 +1308,11 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.callTimerLabel.text = durationText ?: @"";
 }
 
+- (void)configureIncomingCallWithName:(NSString *)name {
+    self.incomingCallerLabel.text = name.length > 0 ? name : @"Cuộc gọi đến";
+    self.incomingSubtitleLabel.text = @"Cuộc gọi đến";
+}
+
 - (void)configureFlashlightLevel:(NSUInteger)level animated:(BOOL)animated {
     [self.flashlightView updateWithLevel:level animated:animated];
 }
@@ -1155,22 +1328,58 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 }
 
 - (void)updateQuickActionStatesFlashlight:(BOOL)flashOn muted:(BOOL)muted timerRunning:(BOOL)timerRunning {
-    if (self.quickButtons.count < 4) return;
-    UIButton *flashBtn = self.quickButtons[0];
-    UIButton *timerBtn = self.quickButtons[1];
-    UIButton *muteBtn = self.quickButtons[2];
+    self.qaFlashOn = flashOn;
+    self.qaMuted = muted;
+    self.qaTimerRunning = timerRunning;
+    [self refreshQuickActionAppearance];
+}
+
+- (void)refreshQuickActionAppearance {
+    if (self.quickButtons.count < 5 || self.quickIconViews.count < 5 || self.quickTitleLabels.count < 5) return;
+
+    BOOL light = self.isLightStyle;
+    UIColor *inactiveBg = light ? [UIColor colorWithWhite:0.0 alpha:0.07] : [UIColor colorWithWhite:1.0 alpha:0.11];
+    UIColor *inactiveBorder = light ? [UIColor colorWithWhite:0.0 alpha:0.11] : [UIColor colorWithWhite:1.0 alpha:0.18];
+    UIColor *inactiveTint = light ? [UIColor colorWithWhite:0.10 alpha:0.95] : [UIColor whiteColor];
 
     UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightSemibold];
-    [flashBtn setImage:[UIImage systemImageNamed:(flashOn ? @"flashlight.on.fill" : @"flashlight.off.fill") withConfiguration:cfg] forState:UIControlStateNormal];
-    flashBtn.backgroundColor = flashOn ? [UIColor colorWithRed:1.0 green:0.85 blue:0.35 alpha:0.32] : [UIColor colorWithWhite:1.0 alpha:0.12];
-    flashBtn.tintColor = flashOn ? [UIColor colorWithRed:1.0 green:0.85 blue:0.35 alpha:1.0] : [UIColor whiteColor];
 
-    timerBtn.backgroundColor = timerRunning ? [UIColor colorWithRed:1.0 green:0.62 blue:0.04 alpha:0.32] : [UIColor colorWithWhite:1.0 alpha:0.12];
-    timerBtn.tintColor = timerRunning ? [UIColor systemOrangeColor] : [UIColor whiteColor];
+    for (NSUInteger i = 0; i < self.quickButtons.count; i++) {
+        UIButton *btn = self.quickButtons[i];
+        UIImageView *iv = self.quickIconViews[i];
+        UILabel *lbl = self.quickTitleLabels[i];
 
-    [muteBtn setImage:[UIImage systemImageNamed:(muted ? @"bell.slash.fill" : @"bell.fill") withConfiguration:cfg] forState:UIControlStateNormal];
-    muteBtn.backgroundColor = muted ? [UIColor colorWithRed:1.0 green:0.27 blue:0.23 alpha:0.32] : [UIColor colorWithWhite:1.0 alpha:0.12];
-    muteBtn.tintColor = muted ? [UIColor systemRedColor] : [UIColor whiteColor];
+        UIColor *bg = inactiveBg;
+        UIColor *border = inactiveBorder;
+        UIColor *tint = inactiveTint;
+
+        if (i == 0) {
+            UIImage *img = [[UIImage systemImageNamed:(self.qaFlashOn ? @"flashlight.on.fill" : @"flashlight.off.fill") withConfiguration:cfg] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+            iv.image = img;
+            if (self.qaFlashOn) {
+                bg = light ? [UIColor colorWithRed:0.96 green:0.72 blue:0.12 alpha:0.24] : [UIColor colorWithRed:1.0 green:0.86 blue:0.35 alpha:0.28];
+                border = light ? [UIColor colorWithRed:0.82 green:0.56 blue:0.05 alpha:0.48] : [UIColor colorWithRed:1.0 green:0.88 blue:0.45 alpha:0.55];
+                tint = light ? [UIColor colorWithRed:0.72 green:0.46 blue:0.0 alpha:1.0] : [UIColor colorWithRed:1.0 green:0.86 blue:0.35 alpha:1.0];
+            }
+        } else if (i == 1 && self.qaTimerRunning) {
+            bg = light ? [UIColor colorWithRed:1.0 green:0.58 blue:0.0 alpha:0.20] : [UIColor colorWithRed:1.0 green:0.62 blue:0.04 alpha:0.28];
+            border = light ? [UIColor colorWithRed:0.90 green:0.48 blue:0.0 alpha:0.45] : [UIColor colorWithRed:1.0 green:0.66 blue:0.15 alpha:0.55];
+            tint = [UIColor systemOrangeColor];
+        } else if (i == 2) {
+            UIImage *img = [[UIImage systemImageNamed:(self.qaMuted ? @"bell.slash.fill" : @"bell.fill") withConfiguration:cfg] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+            iv.image = img;
+            if (self.qaMuted) {
+                bg = light ? [UIColor colorWithRed:1.0 green:0.23 blue:0.19 alpha:0.18] : [UIColor colorWithRed:1.0 green:0.27 blue:0.23 alpha:0.28];
+                border = light ? [UIColor colorWithRed:0.90 green:0.20 blue:0.16 alpha:0.45] : [UIColor colorWithRed:1.0 green:0.35 blue:0.30 alpha:0.55];
+                tint = [UIColor systemRedColor];
+            }
+        }
+
+        btn.backgroundColor = bg;
+        btn.layer.borderColor = border.CGColor;
+        iv.tintColor = tint;
+        lbl.textColor = tint;
+    }
 }
 
 - (void)transitionToMode:(KZIslandMode)mode animated:(BOOL)animated {
@@ -1182,6 +1391,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
         @(KZIslandModeVolumeHUD): self.volumeView,
         @(KZIslandModeBrightnessHUD): self.brightnessView,
         @(KZIslandModeActiveCall): self.callView,
+        @(KZIslandModeIncomingCall): self.incomingCallView,
         @(KZIslandModeFlashlightCard): self.flashlightView,
         @(KZIslandModeTimerCompact): self.timerCompactView,
         @(KZIslandModeTimerExpanded): self.timerExpandedView,
@@ -1287,6 +1497,12 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 }
 - (void)handleQuickActionTap:(UIButton *)sender {
     if ([self.delegate respondsToSelector:@selector(islandPillDidTriggerQuickAction:)]) [self.delegate islandPillDidTriggerQuickAction:sender.tag];
+}
+- (void)handleAnswerCallTap {
+    if ([self.delegate respondsToSelector:@selector(islandPillDidAnswerCall)]) [self.delegate islandPillDidAnswerCall];
+}
+- (void)handleDeclineCallTap {
+    if ([self.delegate respondsToSelector:@selector(islandPillDidDeclineCall)]) [self.delegate islandPillDidDeclineCall];
 }
 
 @end

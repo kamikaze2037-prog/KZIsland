@@ -28,7 +28,7 @@
 				<integer>0</integer><integer>1</integer><integer>2</integer>
 				<integer>3</integer><integer>4</integer><integer>5</integer>
 				<integer>6</integer><integer>7</integer><integer>8</integer>
-				<integer>9</integer>
+				<integer>9</integer><integer>10</integer>
 			</array>
 			<key>validTitles</key>
 			<array>
@@ -42,6 +42,7 @@
 				<string>Bảng thao tác nhanh</string>
 				<string>Thẻ Đèn pin (iOS 26)</string>
 				<string>Hẹn giờ nhanh</string>
+				<string>Chụp màn hình</string>
 			</array>
 			<key>PostNotification</key>
 			<string>com.kz.kzisland/ReloadPrefs</string>
@@ -71,7 +72,7 @@
 				<integer>0</integer><integer>1</integer><integer>2</integer>
 				<integer>3</integer><integer>4</integer><integer>5</integer>
 				<integer>6</integer><integer>7</integer><integer>8</integer>
-				<integer>9</integer>
+				<integer>9</integer><integer>10</integer>
 			</array>
 			<key>validTitles</key>
 			<array>
@@ -85,6 +86,7 @@
 				<string>Bảng thao tác nhanh</string>
 				<string>Thẻ Đèn pin (iOS 26)</string>
 				<string>Hẹn giờ nhanh</string>
+				<string>Chụp màn hình</string>
 			</array>
 			<key>PostNotification</key>
 			<string>com.kz.kzisland/ReloadPrefs</string>
@@ -114,7 +116,7 @@
 				<integer>0</integer><integer>1</integer><integer>2</integer>
 				<integer>3</integer><integer>4</integer><integer>5</integer>
 				<integer>6</integer><integer>7</integer><integer>8</integer>
-				<integer>9</integer>
+				<integer>9</integer><integer>10</integer>
 			</array>
 			<key>validTitles</key>
 			<array>
@@ -128,6 +130,7 @@
 				<string>Bảng thao tác nhanh</string>
 				<string>Thẻ Đèn pin (iOS 26)</string>
 				<string>Hẹn giờ nhanh</string>
+				<string>Chụp màn hình</string>
 			</array>
 			<key>PostNotification</key>
 			<string>com.kz.kzisland/ReloadPrefs</string>

@@ -8,9 +8,9 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>KZIsland v1.4.0 • iOS 26 Edition</string>
+			<string>KZIsland v1.4.1 • iOS 26 Edition</string>
 			<key>footerText</key>
-			<string>Liquid Glass trong suốt thật + viền Rim Light chuẩn iOS 26, sửa ảnh bìa app thứ 3, hết giật/tự đóng trình phát nhạc &amp; sửa báo nhầm Touch ID.</string>
+			<string>Sửa lỗi Safe Mode khi bật nhạc, sửa báo nhầm Touch ID khi vuốt trung tâm thông báo, cuộc gọi đến kèm nút Nghe/Từ chối trên đảo, thêm chụp màn hình &amp; làm đẹp bảng thao tác nhanh trên Liquid Glass.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -85,7 +85,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>KZIsland v1.4.0 — True Liquid Glass Rim Light, Artwork Fix, Smooth Player, Real Unlock Check • bởi KZ.</string>
+			<string>KZIsland v1.4.1 — Crash Fix, Real Auth Check, Incoming Call Island, Screenshot &amp; Liquid Glass Quick Actions • bởi KZ.</string>
 		</dict>
 	</array>
 	<key>title</key>

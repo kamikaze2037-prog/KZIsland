@@ -17,9 +17,7 @@ static KZMRRegisterFn fn_MRRegister = NULL;
 static KZMRGetInfoFn fn_MRGetInfo = NULL;
 static KZMRGetPlayingFn fn_MRGetPlaying = NULL;
 static KZMRSetElapsedFn fn_MRSetElapsed = NULL;
-typedef void (*KZMRRequestQueueFn)(id, id, dispatch_queue_t, void (^)(id, NSError *));
 static KZMRSendCommandFn fn_MRSendCommand = NULL;
-static KZMRRequestQueueFn fn_MRRequestQueue = NULL;
 static CFStringRef sym_MRArtworkDataKey = NULL;
 static CFStringRef sym_MRTitleKey = NULL;
 static CFStringRef sym_MRArtistKey = NULL;
@@ -42,7 +40,6 @@ static void KZLoadMediaRemote(void) {
             fn_MRGetPlaying = (KZMRGetPlayingFn)dlsym(handle, "MRMediaRemoteGetNowPlayingApplicationIsPlaying");
             fn_MRSetElapsed = (KZMRSetElapsedFn)dlsym(handle, "MRMediaRemoteSetElapsedTime");
             fn_MRSendCommand = (KZMRSendCommandFn)dlsym(handle, "MRMediaRemoteSendCommand");
-            fn_MRRequestQueue = (KZMRRequestQueueFn)dlsym(handle, "MRMediaRemoteRequestNowPlayingPlaybackQueue");
 
             CFStringRef *p;
             if ((p = (CFStringRef *)dlsym(handle, "kMRMediaRemoteNowPlayingInfoArtworkData"))) sym_MRArtworkDataKey = *p;
@@ -57,7 +54,7 @@ static void KZLoadMediaRemote(void) {
 }
 
 static id KZMRInfoValue(NSDictionary *info, CFStringRef symKey, NSString *fallbackKey) {
-    if (!info) return nil;
+    if (!info || ![info isKindOfClass:[NSDictionary class]]) return nil;
     if (symKey) {
         id v = info[(__bridge NSString *)symKey];
         if (v) return v;
@@ -66,8 +63,9 @@ static id KZMRInfoValue(NSDictionary *info, CFStringRef symKey, NSString *fallba
 }
 
 static BOOL KZDataLooksLikeImage(NSData *data) {
-    if (!data || data.length < 128) return NO;
+    if (!data || ![data isKindOfClass:[NSData class]] || data.length < 128) return NO;
     const unsigned char *b = (const unsigned char *)data.bytes;
+    if (!b) return NO;
     // JPEG (FF D8 FF), PNG (89 50 4E 47), WebP (RIFF....WEBP), GIF (47 49 46)
     if (b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return YES;
     if (b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) return YES;
@@ -77,39 +75,47 @@ static BOOL KZDataLooksLikeImage(NSData *data) {
 }
 
 static UIImage *KZExtractArtworkFromInfo(NSDictionary *info) {
-    if (!info) return nil;
-    id raw = KZMRInfoValue(info, sym_MRArtworkDataKey, @"kMRMediaRemoteNowPlayingInfoArtworkData");
-    if ([raw isKindOfClass:[NSData class]] && ((NSData *)raw).length > 0) {
-        UIImage *img = [UIImage imageWithData:(NSData *)raw];
-        if (img) return img;
-    } else if ([raw isKindOfClass:[UIImage class]]) {
-        return (UIImage *)raw;
-    }
-
-    NSArray *altKeys = @[@"artworkData", @"kMRMediaRemoteNowPlayingInfoArtworkImage", @"artwork", @"MPMediaItemPropertyArtwork"];
-    for (NSString *k in altKeys) {
-        id v = info[k];
-        if (!v) continue;
-        if ([v isKindOfClass:[NSData class]] && ((NSData *)v).length > 0) {
-            UIImage *img = [UIImage imageWithData:(NSData *)v];
+    if (!info || ![info isKindOfClass:[NSDictionary class]]) return nil;
+    @try {
+        NSDictionary *snapshot = [info copy];
+        id raw = KZMRInfoValue(snapshot, sym_MRArtworkDataKey, @"kMRMediaRemoteNowPlayingInfoArtworkData");
+        if ([raw isKindOfClass:[NSData class]] && ((NSData *)raw).length > 0) {
+            UIImage *img = [UIImage imageWithData:(NSData *)raw];
             if (img) return img;
-        } else if ([v isKindOfClass:[UIImage class]]) {
-            return (UIImage *)v;
-        } else if ([v respondsToSelector:@selector(imageWithSize:)]) {
-            UIImage *(*imgFn)(id, SEL, CGSize) = (UIImage *(*)(id, SEL, CGSize))objc_msgSend;
-            UIImage *img = imgFn(v, @selector(imageWithSize:), CGSizeMake(240, 240));
-            if (img) return img;
+        } else if ([raw isKindOfClass:[UIImage class]]) {
+            return (UIImage *)raw;
         }
-    }
 
-    // Last resort: scan any NSData/UIImage value in dict (handles custom 3rd-party artwork keys)
-    for (id key in info) {
-        id val = info[key];
-        if ([val isKindOfClass:[UIImage class]]) return (UIImage *)val;
-        if ([val isKindOfClass:[NSData class]] && KZDataLooksLikeImage((NSData *)val)) {
-            UIImage *img = [UIImage imageWithData:(NSData *)val];
-            if (img) return img;
+        NSArray *altKeys = @[@"artworkData", @"kMRMediaRemoteNowPlayingInfoArtworkImage", @"artwork", @"MPMediaItemPropertyArtwork"];
+        for (NSString *k in altKeys) {
+            id v = snapshot[k];
+            if (!v) continue;
+            if ([v isKindOfClass:[NSData class]] && ((NSData *)v).length > 0) {
+                UIImage *img = [UIImage imageWithData:(NSData *)v];
+                if (img) return img;
+            } else if ([v isKindOfClass:[UIImage class]]) {
+                return (UIImage *)v;
+            } else {
+                NSString *clsName = NSStringFromClass([v class]);
+                if ([clsName containsString:@"Artwork"] && [v respondsToSelector:@selector(imageWithSize:)]) {
+                    UIImage *(*imgFn)(id, SEL, CGSize) = (UIImage *(*)(id, SEL, CGSize))objc_msgSend;
+                    UIImage *img = imgFn(v, @selector(imageWithSize:), CGSizeMake(240, 240));
+                    if (img && [img isKindOfClass:[UIImage class]]) return img;
+                }
+            }
         }
+
+        // Last resort: scan any NSData/UIImage value in dict snapshot (handles custom 3rd-party artwork keys)
+        for (id key in snapshot) {
+            id val = snapshot[key];
+            if ([val isKindOfClass:[UIImage class]]) return (UIImage *)val;
+            if ([val isKindOfClass:[NSData class]] && KZDataLooksLikeImage((NSData *)val)) {
+                UIImage *img = [UIImage imageWithData:(NSData *)val];
+                if (img) return img;
+            }
+        }
+    } @catch (__unused NSException *e) {
+        return nil;
     }
     return nil;
 }
@@ -174,6 +180,9 @@ static AVSystemController *KZSharedAVSystemController(void) {
 @property (nonatomic, assign) BOOL hasActiveCall;
 @property (nonatomic, copy) NSString *activeCallName;
 @property (nonatomic, assign) NSTimeInterval activeCallDuration;
+@property (nonatomic, assign) BOOL hasIncomingCall;
+@property (nonatomic, strong) TUCall *incomingCallObj;
+@property (nonatomic, copy) NSString *incomingCallName;
 
 // Built-in Live Timer
 @property (nonatomic, assign) BOOL timerRunning;
@@ -186,11 +195,15 @@ static AVSystemController *KZSharedAVSystemController(void) {
 @property (nonatomic, assign) NSTimeInterval lastRingerEventTime;
 @property (nonatomic, assign) NSTimeInterval lastFlashlightDragTime;
 @property (nonatomic, assign) NSTimeInterval lastUnlockTime;
+@property (nonatomic, assign) NSTimeInterval lastTouchIDNoticeTime;
 @property (nonatomic, assign) BOOL isApplyingFlashlightCommand;
-@property (nonatomic, assign) BOOL deviceWasReallyLocked;
+@property (nonatomic, assign) BOOL deviceWasUnauthenticated;
+@property (nonatomic, assign) BOOL isTakingOwnScreenshot;
 @property (nonatomic, assign) BOOL hasRealArtwork;
 @property (nonatomic, copy) NSString *lastArtworkTrackKey;
 @property (nonatomic, assign) NSInteger artworkRetryCount;
+@property (nonatomic, assign) CGSize lastCapturedArtworkSize;
+@property (nonatomic, assign) uintptr_t lastCapturedCGImageAddr;
 @property (nonatomic, strong) UISwipeGestureRecognizer *swipeLeftGR;
 @property (nonatomic, strong) UISwipeGestureRecognizer *swipeRightGR;
 @property (nonatomic, strong) UISwipeGestureRecognizer *swipeUpGR;
@@ -513,6 +526,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
 - (KZIslandMode)resolvedTargetMode {
     KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
 
+    if (p.callIndicatorEnabled && self.hasIncomingCall) return KZIslandModeIncomingCall;
     if (self.showingTransient) return self.transientMode;
     if ([self isExpandedCardMode:self.overlayCardMode]) {
         if (self.overlayCardMode == KZIslandModeExpandedMusic && !p.nowPlayingEnabled) {
@@ -528,7 +542,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
 
 - (void)updateSplitBubbleForPrimaryMode:(KZIslandMode)mode targetFrame:(CGRect)pillFrame {
     KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
-    if (!p.splitBubbleEnabled || self.showingTransient || [self isExpandedCardMode:mode]) {
+    if (!p.splitBubbleEnabled || self.showingTransient || mode == KZIslandModeIncomingCall || [self isExpandedCardMode:mode]) {
         self.splitBubbleButton.hidden = YES;
         self.splitBubbleKind = 0;
         return;
@@ -705,7 +719,17 @@ static AVSystemController *KZSharedAVSystemController(void) {
 }
 
 - (void)handleCapturedArtwork:(UIImage *)image {
-    if (!image) return;
+    if (!image || ![image isKindOfClass:[UIImage class]]) return;
+    if (image.size.width < 20.0 || image.size.height < 20.0) return;
+
+    uintptr_t addr = (uintptr_t)image.CGImage;
+    CGSize sz = image.size;
+    if (addr != 0 && addr == self.lastCapturedCGImageAddr && CGSizeEqualToSize(sz, self.lastCapturedArtworkSize)) {
+        return;
+    }
+    self.lastCapturedCGImageAddr = addr;
+    self.lastCapturedArtworkSize = sz;
+
     dispatch_async(dispatch_get_main_queue(), ^{
         self.mediaArtwork = image;
         self.hasRealArtwork = YES;
@@ -716,30 +740,6 @@ static AVSystemController *KZSharedAVSystemController(void) {
                                 elapsed:[self currentEstimatedElapsed]
                                duration:self.mediaDuration
                               routeName:self.currentAudioRouteName];
-    });
-}
-
-- (void)requestArtworkViaPlaybackQueue {
-    KZLoadMediaRemote();
-    Class reqCls = NSClassFromString(@"MRPlaybackQueueRequest");
-    if (!fn_MRRequestQueue || !reqCls) return;
-    MRPlaybackQueueRequest *req = [[reqCls alloc] initWithRange:NSMakeRange(0, 1)];
-    if (!req) return;
-    if ([req respondsToSelector:@selector(setIncludeMetadata:)]) [req setIncludeMetadata:YES];
-    if ([req respondsToSelector:@selector(setArtworkWidth:)]) [req setArtworkWidth:300.0];
-    if ([req respondsToSelector:@selector(setArtworkHeight:)]) [req setArtworkHeight:300.0];
-    fn_MRRequestQueue(req, nil, dispatch_get_main_queue(), ^(id queue, NSError *error) {
-        if (!queue || error || ![queue respondsToSelector:@selector(contentItems)]) return;
-        NSArray *items = [(MRPlaybackQueue *)queue contentItems];
-        MRContentItem *first = items.firstObject;
-        if (!first || ![first respondsToSelector:@selector(artwork)]) return;
-        MRContentItemArtwork *art = [first artwork];
-        if (!art || ![art respondsToSelector:@selector(imageData)]) return;
-        NSData *data = [art imageData];
-        if ([data isKindOfClass:[NSData class]] && data.length > 0) {
-            UIImage *img = [UIImage imageWithData:data];
-            if (img) [self handleCapturedArtwork:img];
-        }
     });
 }
 
@@ -758,7 +758,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
 
 - (void)processNowPlayingDictionary:(NSDictionary *)info fromMRCallback:(BOOL)fromMR {
     KZLoadMediaRemote();
-    if (!info || info.count == 0) {
+    if (!info || ![info isKindOfClass:[NSDictionary class]] || info.count == 0) {
         if (fromMR && self.overlayCardMode != KZIslandModeExpandedMusic && (CACurrentMediaTime() - self.lastMediaTapTime) > 1.2) {
             self.hasMedia = NO;
             self.isPlaying = NO;
@@ -767,6 +767,8 @@ static AVSystemController *KZSharedAVSystemController(void) {
             self.mediaArtwork = nil;
             self.hasRealArtwork = NO;
             self.lastArtworkTrackKey = nil;
+            self.lastCapturedCGImageAddr = 0;
+            self.lastCapturedArtworkSize = CGSizeZero;
             [self updatePresentationAnimated:YES];
         }
         return;
@@ -785,6 +787,8 @@ static AVSystemController *KZSharedAVSystemController(void) {
         self.lastArtworkTrackKey = trackKey;
         self.hasRealArtwork = NO;
         self.artworkRetryCount = 0;
+        self.lastCapturedCGImageAddr = 0;
+        self.lastCapturedArtworkSize = CGSizeZero;
     }
 
     self.mediaTitle = newTitle;
@@ -796,28 +800,27 @@ static AVSystemController *KZSharedAVSystemController(void) {
     UIImage *extracted = KZExtractArtworkFromInfo(info);
     if (!extracted) {
         // Also check SBMediaController _nowPlayingInfo for third-party apps
-        Class cls = NSClassFromString(@"SBMediaController");
-        SBMediaController *mc = cls ? (SBMediaController *)[cls sharedInstance] : nil;
-        if (mc && [mc respondsToSelector:@selector(_nowPlayingInfo)]) {
-            NSDictionary *sbInfo = [mc _nowPlayingInfo];
-            if ([sbInfo isKindOfClass:[NSDictionary class]]) {
-                extracted = KZExtractArtworkFromInfo(sbInfo);
+        @try {
+            Class cls = NSClassFromString(@"SBMediaController");
+            SBMediaController *mc = cls ? (SBMediaController *)[cls sharedInstance] : nil;
+            if (mc && [mc respondsToSelector:@selector(_nowPlayingInfo)]) {
+                NSDictionary *sbInfo = [mc _nowPlayingInfo];
+                if ([sbInfo isKindOfClass:[NSDictionary class]]) {
+                    extracted = KZExtractArtworkFromInfo(sbInfo);
+                }
             }
-        }
+        } @catch (__unused NSException *e) {}
     }
 
     if (extracted) {
         self.mediaArtwork = extracted;
         self.hasRealArtwork = YES;
     } else if (!self.hasRealArtwork) {
-        // Ask MediaRemote playback queue directly for 300x300 cover art (works for Spotify/YouTube/etc.)
-        [self requestArtworkViaPlaybackQueue];
-
-        // Fallback to third-party app icon until real artwork arrives
+        // Fallback to third-party app icon until real artwork arrives safely via MRInfo or MRUArtworkView
         UIImage *appIcon = [self currentNowPlayingAppIconFallback];
         if (appIcon) self.mediaArtwork = appIcon;
 
-        // Smart retries because Spotify / YouTube / SoundCloud download cover art asynchronously!
+        // Smart retries because Spotify / YouTube / SoundCloud download cover art asynchronously
         if (self.artworkRetryCount < 3 && (newTitle.length > 0 || newArtist.length > 0)) {
             self.artworkRetryCount++;
             double delay = (self.artworkRetryCount == 1) ? 0.35 : ((self.artworkRetryCount == 2) ? 0.90 : 1.80);
@@ -1138,31 +1141,57 @@ static AVSystemController *KZSharedAVSystemController(void) {
     return 0;
 }
 
+- (void)showTouchIDUnlockNoticeIfNeeded {
+    NSTimeInterval now = CACurrentMediaTime();
+    if ((now - self.lastTouchIDNoticeTime) < 1.8) return;
+    self.lastTouchIDNoticeTime = now;
+    if ([KZIslandPrefs sharedPrefs].touchIDNoticeEnabled) {
+        [self showNoticeSymbol:@"touchid" color:[UIColor systemGreenColor] title:@"Đã mở khoá" subtitle:@"Touch ID"];
+    }
+}
+
+- (void)handleAuthStateChanged:(BOOL)isAuthenticated {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!isAuthenticated) {
+            // Truly unauthenticated (locked with passcode/Touch ID) — never triggered by NC swipe!
+            self.deviceWasUnauthenticated = YES;
+            return;
+        }
+        // Became authenticated: if CoverSheet is already gone show now; otherwise wait for _setUILocked:NO
+        if (self.deviceWasUnauthenticated && !self.isLocked) {
+            self.deviceWasUnauthenticated = NO;
+            self.lastUnlockTime = CACurrentMediaTime();
+            [self showTouchIDUnlockNoticeIfNeeded];
+        }
+    });
+}
+
 - (void)handleLockStateChanged:(BOOL)locked {
     dispatch_async(dispatch_get_main_queue(), ^{
         NSUInteger lockState = [self realDeviceLockState];
-        BOOL genuinelyLockedNow = (lockState != 0);
+        BOOL passcodeLockedNow = ((lockState & 2) != 0);
 
         self.isLocked = locked;
         self.lastBrightness = (float)[UIScreen mainScreen].brightness;
         self.hasRecordedBrightness = YES;
 
         if (locked) {
-            if (genuinelyLockedNow) {
-                self.deviceWasReallyLocked = YES;
+            if (passcodeLockedNow) {
+                self.deviceWasUnauthenticated = YES;
             }
-            self.overlayCardMode = KZIslandModeIdle;
+            if (!self.hasIncomingCall) {
+                self.overlayCardMode = KZIslandModeIdle;
+            }
         } else {
             self.lastUnlockTime = CACurrentMediaTime();
         }
         [self updatePresentationAnimated:NO];
 
-        // ONLY show Touch ID unlock when device was ACTUALLY passcode/biometric locked (NOT Notification Center pull!)
-        if (!locked && self.deviceWasReallyLocked && !genuinelyLockedNow) {
-            self.deviceWasReallyLocked = NO;
-            if ([KZIslandPrefs sharedPrefs].touchIDNoticeEnabled) {
-                [self showNoticeSymbol:@"touchid" color:[UIColor systemGreenColor] title:@"Đã mở khoá" subtitle:@"Touch ID"];
-            }
+        // ONLY show Touch ID when device truly transitioned from unauthenticated -> authenticated!
+        // Pulling Notification Center down/up keeps the device authenticated, so it NEVER triggers here.
+        if (!locked && self.deviceWasUnauthenticated && !passcodeLockedNow) {
+            self.deviceWasUnauthenticated = NO;
+            [self showTouchIDUnlockNoticeIfNeeded];
         }
     });
 }
@@ -1181,6 +1210,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
 }
 
 - (void)handleScreenshot {
+    if (self.isTakingOwnScreenshot) return;
     if (![KZIslandPrefs sharedPrefs].hideInScreenshots) return;
     dispatch_async(dispatch_get_main_queue(), ^{
         self.pillView.alpha = 0.0;
@@ -1190,10 +1220,19 @@ static AVSystemController *KZSharedAVSystemController(void) {
     });
 }
 
+- (NSString *)displayNameForCall:(TUCall *)call fallback:(NSString *)fallback {
+    if (!call) return fallback;
+    NSString *name = ([call respondsToSelector:@selector(displayName)] ? call.displayName : nil)
+                     ?: ([call respondsToSelector:@selector(displayFirstName)] ? call.displayFirstName : nil);
+    return (name.length > 0) ? name : fallback;
+}
+
 - (void)checkActiveCall {
     if (![KZIslandPrefs sharedPrefs].callIndicatorEnabled) {
-        if (self.hasActiveCall) {
+        if (self.hasActiveCall || self.hasIncomingCall) {
             self.hasActiveCall = NO;
+            self.hasIncomingCall = NO;
+            self.incomingCallObj = nil;
             [self updatePresentationAnimated:YES];
         }
         return;
@@ -1201,25 +1240,65 @@ static AVSystemController *KZSharedAVSystemController(void) {
     Class tcCls = NSClassFromString(@"TUCallCenter");
     if (!tcCls || ![tcCls respondsToSelector:@selector(sharedInstance)]) return;
     TUCallCenter *center = (TUCallCenter *)[tcCls sharedInstance];
-    if (!center || ![center respondsToSelector:@selector(frontmostCall)]) return;
-    TUCall *call = [center frontmostCall];
-    if (!call) {
-        if (self.hasActiveCall) {
-            self.hasActiveCall = NO;
+    if (!center) return;
+
+    TUCall *incoming = nil;
+    if ([center respondsToSelector:@selector(incomingCall)]) {
+        incoming = [center incomingCall];
+    }
+    if (!incoming && [center respondsToSelector:@selector(currentCalls)]) {
+        NSArray<TUCall *> *calls = [center currentCalls];
+        if ([calls isKindOfClass:[NSArray class]]) {
+            for (TUCall *c in calls) {
+                if ([c respondsToSelector:@selector(status)] && c.status == 4) {
+                    incoming = c;
+                    break;
+                }
+            }
+        }
+    }
+
+    TUCall *front = ([center respondsToSelector:@selector(frontmostCall)]) ? [center frontmostCall] : nil;
+    if (!incoming && front && [front respondsToSelector:@selector(status)] && front.status == 4) {
+        incoming = front;
+    }
+
+    if (incoming) {
+        NSString *name = [self displayNameForCall:incoming fallback:@"Cuộc gọi đến"];
+        BOOL changed = (!self.hasIncomingCall || self.incomingCallObj != incoming);
+        self.hasIncomingCall = YES;
+        self.hasActiveCall = NO;
+        self.incomingCallObj = incoming;
+        self.incomingCallName = name;
+        self.showingTransient = NO;
+        [self.pillView configureIncomingCallWithName:name];
+        if (changed) {
+            [self triggerHapticMedium];
             [self updatePresentationAnimated:YES];
         }
         return;
     }
-    NSString *name = ([call respondsToSelector:@selector(displayName)] ? call.displayName : nil)
-                     ?: ([call respondsToSelector:@selector(displayFirstName)] ? call.displayFirstName : nil)
-                     ?: @"Cuộc gọi";
-    NSTimeInterval dur = [call respondsToSelector:@selector(callDuration)] ? call.callDuration : 0;
-    BOOL changed = !self.hasActiveCall;
-    self.hasActiveCall = YES;
-    self.activeCallName = name;
-    self.activeCallDuration = dur;
-    [self.pillView configureActiveCallWithName:name durationText:KZFormatCallTime(dur)];
-    if (changed) [self updatePresentationAnimated:YES];
+
+    if (front && (![front respondsToSelector:@selector(status)] || (front.status != 5 && front.status != 6))) {
+        NSString *name = [self displayNameForCall:front fallback:@"Cuộc gọi"];
+        NSTimeInterval dur = [front respondsToSelector:@selector(callDuration)] ? front.callDuration : 0;
+        BOOL changed = (!self.hasActiveCall || self.hasIncomingCall);
+        self.hasIncomingCall = NO;
+        self.incomingCallObj = nil;
+        self.hasActiveCall = YES;
+        self.activeCallName = name;
+        self.activeCallDuration = dur;
+        [self.pillView configureActiveCallWithName:name durationText:KZFormatCallTime(dur)];
+        if (changed) [self updatePresentationAnimated:YES];
+        return;
+    }
+
+    if (self.hasActiveCall || self.hasIncomingCall) {
+        self.hasActiveCall = NO;
+        self.hasIncomingCall = NO;
+        self.incomingCallObj = nil;
+        [self updatePresentationAnimated:YES];
+    }
 }
 
 - (BOOL)shouldSuppressStockVolumeHUD {
@@ -1230,6 +1309,11 @@ static AVSystemController *KZSharedAVSystemController(void) {
 - (BOOL)shouldSuppressStockRingerHUD {
     KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
     return p.enabled && p.ringerNoticeEnabled && p.hideStockRingerHUD;
+}
+
+- (BOOL)shouldSuppressStockCallBanner {
+    KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
+    return p.enabled && p.callIndicatorEnabled && p.hideStockCallBanner;
 }
 
 #pragma mark - Actions & Gestures
@@ -1291,10 +1375,38 @@ static AVSystemController *KZSharedAVSystemController(void) {
             [self triggerHapticLight];
             [self updatePresentationAnimated:YES];
             break;
+        case KZIslandGestureActionScreenshot:
+            [self takeScreenshot];
+            break;
     }
 }
 
+- (void)takeScreenshot {
+    if (self.isTakingOwnScreenshot) return;
+    self.isTakingOwnScreenshot = YES;
+    [self triggerHapticLight];
+    self.showingTransient = NO;
+    self.overlayCardMode = KZIslandModeIdle;
+    self.dismissBackdrop.hidden = YES;
+    self.window.hidden = YES;
+
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.10 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        Class ssCls = NSClassFromString(@"SBScreenShotter");
+        if (ssCls && [ssCls respondsToSelector:@selector(sharedInstance)]) {
+            SBScreenShotter *shotter = (SBScreenShotter *)[ssCls sharedInstance];
+            if (shotter && [shotter respondsToSelector:@selector(saveScreenshot:)]) {
+                [shotter saveScreenshot:YES];
+            }
+        }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.30 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            self.isTakingOwnScreenshot = NO;
+            [self updatePresentationAnimated:NO];
+        });
+    });
+}
+
 - (void)handleSingleTap {
+    if (self.hasIncomingCall) return;
     if (self.showingTransient) {
         [self dismissTransient];
         return;
@@ -1304,27 +1416,32 @@ static AVSystemController *KZSharedAVSystemController(void) {
 }
 
 - (void)handleDoubleTap {
+    if (self.hasIncomingCall) return;
     [self triggerHapticLight];
     [self performGestureAction:[KZIslandPrefs sharedPrefs].doubleTapAction];
 }
 
 - (void)handleLongPress:(UILongPressGestureRecognizer *)gr {
+    if (self.hasIncomingCall) return;
     if (gr.state != UIGestureRecognizerStateBegan) return;
     [self triggerHapticMedium];
     [self performGestureAction:[KZIslandPrefs sharedPrefs].longPressAction];
 }
 
 - (void)handleSwipeLeft {
+    if (self.hasIncomingCall) return;
     if (![KZIslandPrefs sharedPrefs].swipeTracksEnabled || !self.hasMedia) return;
     [self islandPillDidTapNext];
 }
 
 - (void)handleSwipeRight {
+    if (self.hasIncomingCall) return;
     if (![KZIslandPrefs sharedPrefs].swipeTracksEnabled || !self.hasMedia) return;
     [self islandPillDidTapPrevious];
 }
 
 - (void)handleSwipeUp {
+    if (self.hasIncomingCall) return;
     if (![KZIslandPrefs sharedPrefs].swipeUpDismissEnabled) return;
     [self triggerHapticLight];
     if (self.showingTransient) {
@@ -1665,12 +1782,51 @@ static AVSystemController *KZSharedAVSystemController(void) {
                                                        muted:self.lastMuted
                                                 timerRunning:self.timerRunning];
             break;
-        case 3: // Settings
+        case 3: // Screenshot
+            [self takeScreenshot];
+            break;
+        case 4: // Settings
             self.overlayCardMode = KZIslandModeIdle;
             [self updatePresentationAnimated:YES];
             [self launchApp:@"com.apple.Preferences"];
             break;
     }
+}
+
+- (void)islandPillDidAnswerCall {
+    [self triggerHapticMedium];
+    TUCall *call = self.incomingCallObj;
+    self.hasIncomingCall = NO;
+    self.incomingCallObj = nil;
+    Class tcCls = NSClassFromString(@"TUCallCenter");
+    if (call && tcCls && [tcCls respondsToSelector:@selector(sharedInstance)]) {
+        TUCallCenter *center = (TUCallCenter *)[tcCls sharedInstance];
+        if (center && [center respondsToSelector:@selector(answerCall:)]) {
+            [center answerCall:call];
+        }
+    }
+    [self updatePresentationAnimated:YES];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [self checkActiveCall];
+    });
+}
+
+- (void)islandPillDidDeclineCall {
+    [self triggerHapticMedium];
+    TUCall *call = self.incomingCallObj;
+    self.hasIncomingCall = NO;
+    self.incomingCallObj = nil;
+    Class tcCls = NSClassFromString(@"TUCallCenter");
+    if (call && tcCls && [tcCls respondsToSelector:@selector(sharedInstance)]) {
+        TUCallCenter *center = (TUCallCenter *)[tcCls sharedInstance];
+        if (center && [center respondsToSelector:@selector(disconnectCall:)]) {
+            [center disconnectCall:call];
+        }
+    }
+    [self updatePresentationAnimated:YES];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [self checkActiveCall];
+    });
 }
 
 @end

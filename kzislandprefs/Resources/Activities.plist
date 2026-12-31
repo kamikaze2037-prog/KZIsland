@@ -272,7 +272,21 @@
 			<key>key</key>
 			<string>callIndicatorEnabled</string>
 			<key>label</key>
-			<string>Cuộc gọi đang diễn ra</string>
+			<string>Cuộc gọi đến &amp; đang diễn ra</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>hideStockCallBanner</string>
+			<key>label</key>
+			<string>Ẩn banner cuộc gọi đến gốc của iOS</string>
 			<key>PostNotification</key>
 			<string>com.kz.kzisland/ReloadPrefs</string>
 		</dict>

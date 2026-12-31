@@ -100,10 +100,26 @@
 - (BOOL)isUILocked;
 @end
 
+@interface SBLockStateAggregator : NSObject
++ (instancetype)sharedInstance;
+- (NSUInteger)lockState;
+@end
+
+@interface SBFUserAuthenticationController : NSObject
+- (BOOL)isAuthenticated;
+- (BOOL)isAuthenticatedCached;
+- (void)_setAuthState:(long long)state;
+@end
+
 @interface SBUIController : NSObject
 + (instancetype)sharedInstance;
 - (BOOL)isOnAC;
 - (int)batteryCapacityAsPercentage;
+@end
+
+@interface SBScreenShotter : NSObject
++ (instancetype)sharedInstance;
+- (void)saveScreenshot:(BOOL)screenshot;
 @end
 
 @interface TUCall : NSObject
@@ -118,34 +134,14 @@
 - (NSArray<TUCall *> *)currentCalls;
 - (TUCall *)incomingCall;
 - (TUCall *)frontmostCall;
+- (void)answerCall:(TUCall *)call;
+- (void)disconnectCall:(TUCall *)call;
 @end
 
-@interface SBLockStateAggregator : NSObject
-+ (instancetype)sharedInstance;
-- (NSUInteger)lockState;
+@interface SBInCallBannerPresentableViewController : UIViewController
 @end
 
 @interface MRUArtworkView : UIView
 - (void)setArtworkImage:(UIImage *)image;
 - (UIImage *)artworkImage;
-@end
-
-@interface MRPlaybackQueueRequest : NSObject
-- (instancetype)initWithRange:(NSRange)range;
-- (void)setIncludeMetadata:(BOOL)includeMetadata;
-- (void)setArtworkWidth:(double)width;
-- (void)setArtworkHeight:(double)height;
-- (void)setIncludeSections:(BOOL)includeSections;
-@end
-
-@interface MRContentItemArtwork : NSObject
-- (NSData *)imageData;
-@end
-
-@interface MRContentItem : NSObject
-- (MRContentItemArtwork *)artwork;
-@end
-
-@interface MRPlaybackQueue : NSObject
-- (NSArray<MRContentItem *> *)contentItems;
 @end

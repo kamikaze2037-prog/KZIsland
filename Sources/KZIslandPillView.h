@@ -8,6 +8,7 @@ typedef NS_ENUM(NSInteger, KZIslandMode) {
     KZIslandModeVolumeHUD,
     KZIslandModeBrightnessHUD,
     KZIslandModeActiveCall,
+    KZIslandModeIncomingCall,
     KZIslandModeFlashlightCard,
     KZIslandModeTimerCompact,
     KZIslandModeTimerExpanded,
@@ -30,6 +31,8 @@ typedef NS_ENUM(NSInteger, KZIslandMode) {
 - (void)islandPillDidToggleTimerPause;
 - (void)islandPillDidCancelTimer;
 - (void)islandPillDidTriggerQuickAction:(NSInteger)actionIndex;
+- (void)islandPillDidAnswerCall;
+- (void)islandPillDidDeclineCall;
 @end
 
 @interface KZIslandPillView : UIView
@@ -60,6 +63,7 @@ typedef NS_ENUM(NSInteger, KZIslandMode) {
 - (void)configureBrightness:(float)brightness;
 
 - (void)configureActiveCallWithName:(NSString *)name durationText:(NSString *)durationText;
+- (void)configureIncomingCallWithName:(NSString *)name;
 - (void)configureFlashlightLevel:(NSUInteger)level animated:(BOOL)animated;
 - (void)configureTimerRemaining:(NSTimeInterval)remaining total:(NSTimeInterval)total paused:(BOOL)paused;
 - (void)updateQuickActionStatesFlashlight:(BOOL)flashOn muted:(BOOL)muted timerRunning:(BOOL)timerRunning;

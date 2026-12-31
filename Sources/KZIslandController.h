@@ -17,9 +17,11 @@
 - (void)handleAirplaneModeChanged:(BOOL)enabled;
 - (void)handleFlashlightLevelChanged:(NSUInteger)level;
 - (void)handleLockStateChanged:(BOOL)locked;
+- (void)handleAuthStateChanged:(BOOL)isAuthenticated;
 - (void)handleFocusChanged:(BOOL)enabled;
 
 - (BOOL)shouldSuppressStockVolumeHUD;
 - (BOOL)shouldSuppressStockRingerHUD;
+- (BOOL)shouldSuppressStockCallBanner;
 
 @end

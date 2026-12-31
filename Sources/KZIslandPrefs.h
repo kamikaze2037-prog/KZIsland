@@ -33,6 +33,7 @@ typedef NS_ENUM(NSInteger, KZIslandGestureAction) {
     KZIslandGestureActionQuickActions = 7,
     KZIslandGestureActionFlashlightCard = 8,
     KZIslandGestureActionQuickTimer = 9,
+    KZIslandGestureActionScreenshot = 10,
 };
 
 @interface KZIslandPrefs : NSObject
@@ -75,6 +76,7 @@ typedef NS_ENUM(NSInteger, KZIslandGestureAction) {
 @property (nonatomic, assign, readonly) BOOL audioRouteNoticeEnabled;
 @property (nonatomic, assign, readonly) BOOL screenRecordingIndicatorEnabled;
 @property (nonatomic, assign, readonly) BOOL callIndicatorEnabled;
+@property (nonatomic, assign, readonly) BOOL hideStockCallBanner;
 @property (nonatomic, assign, readonly) BOOL touchIDNoticeEnabled;
 @property (nonatomic, assign, readonly) BOOL clipboardNoticeEnabled;
 @property (nonatomic, assign, readonly) NSTimeInterval noticeDuration;

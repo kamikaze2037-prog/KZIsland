@@ -42,6 +42,7 @@ NSString *const kKZIslandToggleExpandNotification = @"com.kz.kzisland/ToggleExpa
 @property (nonatomic, assign) BOOL audioRouteNoticeEnabled;
 @property (nonatomic, assign) BOOL screenRecordingIndicatorEnabled;
 @property (nonatomic, assign) BOOL callIndicatorEnabled;
+@property (nonatomic, assign) BOOL hideStockCallBanner;
 @property (nonatomic, assign) BOOL touchIDNoticeEnabled;
 @property (nonatomic, assign) BOOL clipboardNoticeEnabled;
 @property (nonatomic, assign) NSTimeInterval noticeDuration;
@@ -146,6 +147,7 @@ static CGFloat KZFloatForKey(NSDictionary *dict, NSString *key, CGFloat fallback
     self.audioRouteNoticeEnabled = KZBoolForKey(d, @"audioRouteNoticeEnabled", YES);
     self.screenRecordingIndicatorEnabled = KZBoolForKey(d, @"screenRecordingIndicatorEnabled", YES);
     self.callIndicatorEnabled = KZBoolForKey(d, @"callIndicatorEnabled", YES);
+    self.hideStockCallBanner = KZBoolForKey(d, @"hideStockCallBanner", YES);
     self.touchIDNoticeEnabled = KZBoolForKey(d, @"touchIDNoticeEnabled", YES);
     self.clipboardNoticeEnabled = KZBoolForKey(d, @"clipboardNoticeEnabled", YES);
     self.noticeDuration = MAX(1.2, MIN(6.0, KZFloatForKey(d, @"noticeDuration", 2.3)));

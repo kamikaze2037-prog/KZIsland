@@ -33,13 +33,28 @@ static void KZToggleExpandCallback(CFNotificationCenterRef center,
 
 %end
 
-#pragma mark - Lock / Unlock & Touch ID
+#pragma mark - Real Authentication & Lock State (No false Touch ID on NC swipe!)
 
 %hook SBLockScreenManager
 
 - (void)_setUILocked:(BOOL)locked {
     %orig;
     [[KZIslandController sharedInstance] handleLockStateChanged:locked];
+}
+
+%end
+
+%hook SBFUserAuthenticationController
+
+- (void)_setAuthState:(long long)state {
+    %orig;
+    BOOL authed = NO;
+    if ([self respondsToSelector:@selector(isAuthenticated)]) {
+        authed = [self isAuthenticated];
+    } else {
+        authed = (state == 1 || state == 2);
+    }
+    [[KZIslandController sharedInstance] handleAuthStateChanged:authed];
 }
 
 %end
@@ -59,14 +74,36 @@ static void KZToggleExpandCallback(CFNotificationCenterRef center,
 
 %end
 
-#pragma mark - Third-Party Artwork Capture (iOS 15 MediaControlsUI)
+#pragma mark - Safe Third-Party Artwork Capture (iOS 15 MediaControlsUI)
 
 %hook MRUArtworkView
 
 - (void)setArtworkImage:(UIImage *)image {
     %orig;
-    if ([image isKindOfClass:[UIImage class]]) {
+    if (image && [image isKindOfClass:[UIImage class]]) {
         [[KZIslandController sharedInstance] handleCapturedArtwork:image];
+    }
+}
+
+%end
+
+#pragma mark - Suppress Stock Incoming Call Banner (Show on Dynamic Island!)
+
+%hook SBInCallBannerPresentableViewController
+
+- (void)viewWillAppear:(BOOL)animated {
+    %orig;
+    if ([[KZIslandController sharedInstance] shouldSuppressStockCallBanner]) {
+        self.view.hidden = YES;
+        self.view.alpha = 0.0;
+    }
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    if ([[KZIslandController sharedInstance] shouldSuppressStockCallBanner]) {
+        self.view.hidden = YES;
+        self.view.alpha = 0.0;
     }
 }
 
