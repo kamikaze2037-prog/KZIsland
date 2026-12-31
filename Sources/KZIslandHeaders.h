@@ -145,3 +145,7 @@
 - (void)setArtworkImage:(UIImage *)image;
 - (UIImage *)artworkImage;
 @end
+
+@interface MRNowPlayingArtwork : NSObject
+- (NSData *)copyImageData;
+@end
