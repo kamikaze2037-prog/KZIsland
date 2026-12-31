@@ -78,6 +78,7 @@ static BOOL KZSBShouldReplaceProviderClass(Class cls) {
 }
 
 @interface _UIStatusBar : UIView
++ (double)_effectiveScaleForVisualProviderClass:(Class)cls targetScreen:(UIScreen *)screen;
 - (Class)_visualProviderClass;
 - (void)_setVisualProviderClass:(Class)cls;
 - (UIScreen *)_effectiveTargetScreen;
@@ -92,6 +93,16 @@ static BOOL KZSBShouldReplaceProviderClass(Class cls) {
 %group StatusBarXCore
 
 %hook _UIStatusBar
+
+// CRITICAL FIX for iPhone 7 (nativeScale 2.0) vs Split58/54/1125 (referenceScreenScale 3.0):
+// Without this, UIKitCore scales the entire status bar by 3.0 / 2.0 = 1.5x,
+// clipping the clock off the left edge and Wi-Fi/Battery off the right edge!
++ (double)_effectiveScaleForVisualProviderClass:(Class)cls targetScreen:(UIScreen *)screen {
+    if (KZSBIsPhoneScreen(screen)) {
+        return 1.0;
+    }
+    return %orig;
+}
 
 - (Class)_visualProviderClass {
     UIScreen *screen = [self respondsToSelector:@selector(_effectiveTargetScreen)] ? [self _effectiveTargetScreen] : nil;
@@ -172,6 +183,14 @@ static BOOL KZSBShouldReplaceProviderClass(Class cls) {
 
 %hook _UIStatusBarVisualProvider_Split
 
++ (BOOL)scalesWithScreenNativeScale {
+    return NO;
+}
+
++ (double)referenceScreenScale {
+    return 2.0;
+}
+
 + (Class)visualProviderSubclassForScreen:(UIScreen *)screen visualProviderInfo:(id)info {
     if (KZSBIsPhoneScreen(screen)) {
         Class target = KZSBTargetSplitClass();
@@ -184,16 +203,18 @@ static BOOL KZSBShouldReplaceProviderClass(Class cls) {
 
 %end
 
-#pragma mark - Compact Calibration for iPhone 7 (375pt width, 20pt status bar)
+#pragma mark - Compact Calibration for iPhone 7 (375pt width, 2x nativeScale, 22pt status bar)
 
 static CGSize KZSBCalibrateNotchSize(CGSize orig) {
-    CGFloat w = (orig.width > 170.0 || orig.width < 100.0) ? 168.0 : orig.width;
-    return CGSizeMake(w, 18.0);
+    // 154pt center gap leaves ~110.5pt per ear on 375pt iPhone 7 (plenty for clock + signal/Wi-Fi/battery%)
+    CGFloat w = (orig.width > 160.0 || orig.width < 100.0) ? 154.0 : orig.width;
+    return CGSizeMake(w, 20.0);
 }
 
 %group CalibrateSplit58
 %hook _UIStatusBarVisualProvider_Split58
-+ (double)height { return 20.0; }
++ (BOOL)scalesWithScreenNativeScale { return NO; }
++ (double)height { return 22.0; }
 + (CGSize)notchSize { return KZSBCalibrateNotchSize(%orig); }
 + (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
 %end
@@ -201,7 +222,8 @@ static CGSize KZSBCalibrateNotchSize(CGSize orig) {
 
 %group CalibrateSplit54
 %hook _UIStatusBarVisualProvider_Split54
-+ (double)height { return 20.0; }
++ (BOOL)scalesWithScreenNativeScale { return NO; }
++ (double)height { return 22.0; }
 + (CGSize)notchSize { return KZSBCalibrateNotchSize(%orig); }
 + (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
 %end
@@ -209,7 +231,8 @@ static CGSize KZSBCalibrateNotchSize(CGSize orig) {
 
 %group CalibrateSplit1125
 %hook _UIStatusBarVisualProvider_Split1125
-+ (double)height { return 20.0; }
++ (BOOL)scalesWithScreenNativeScale { return NO; }
++ (double)height { return 22.0; }
 + (CGSize)notchSize { return KZSBCalibrateNotchSize(%orig); }
 + (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
 %end
@@ -217,7 +240,8 @@ static CGSize KZSBCalibrateNotchSize(CGSize orig) {
 
 %group CalibrateSplit61
 %hook _UIStatusBarVisualProvider_Split61
-+ (double)height { return 20.0; }
++ (BOOL)scalesWithScreenNativeScale { return NO; }
++ (double)height { return 22.0; }
 + (CGSize)notchSize { return KZSBCalibrateNotchSize(%orig); }
 + (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
 %end
@@ -225,7 +249,8 @@ static CGSize KZSBCalibrateNotchSize(CGSize orig) {
 
 %group CalibrateSplit1170
 %hook _UIStatusBarVisualProvider_Split1170
-+ (double)height { return 20.0; }
++ (BOOL)scalesWithScreenNativeScale { return NO; }
++ (double)height { return 22.0; }
 + (CGSize)notchSize { return KZSBCalibrateNotchSize(%orig); }
 + (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
 %end
@@ -233,7 +258,8 @@ static CGSize KZSBCalibrateNotchSize(CGSize orig) {
 
 %group CalibrateSplit108
 %hook _UIStatusBarVisualProvider_Split108
-+ (double)height { return 20.0; }
++ (BOOL)scalesWithScreenNativeScale { return NO; }
++ (double)height { return 22.0; }
 + (CGSize)notchSize { return KZSBCalibrateNotchSize(%orig); }
 + (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
 %end
