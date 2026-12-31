@@ -3,7 +3,6 @@
 #import "KZIslandPrefs.h"
 #import "KZIslandWindow.h"
 #import "KZIslandPillView.h"
-#import "KZIslandLiquidGlassView.h"
 #import <dlfcn.h>
 #import <objc/message.h>
 #import <AudioToolbox/AudioToolbox.h>
@@ -160,9 +159,8 @@ static AVSystemController *KZSharedAVSystemController(void) {
 @property (nonatomic, strong) UIButton *splitBubbleButton;
 @property (nonatomic, assign) NSInteger splitBubbleKind; // 0=none, 1=flash, 2=timer, 3=rec
 
-// Standalone Virtual Camera Bubble floating right beside the clock pill in Idle mode
+// Standalone Virtual Camera Bubble floating right beside the clock pill in Pill / DualHole modes
 @property (nonatomic, strong) UIView *cameraBubbleView;
-@property (nonatomic, strong) KZIslandLiquidGlassView *cameraGlassView;
 @property (nonatomic, strong) UIView *cameraTintView;
 @property (nonatomic, strong) UIView *cameraLensView;
 @property (nonatomic, strong) UIView *cameraGlintView;
@@ -342,10 +340,6 @@ static AVSystemController *KZSharedAVSystemController(void) {
     self.cameraBubbleView.clipsToBounds = YES;
     self.cameraBubbleView.layer.cornerCurve = kCACornerCurveContinuous;
     self.cameraBubbleView.userInteractionEnabled = NO;
-
-    self.cameraGlassView = [[KZIslandLiquidGlassView alloc] initWithFrame:self.cameraBubbleView.bounds];
-    self.cameraGlassView.compactBubble = YES;
-    [self.cameraBubbleView addSubview:self.cameraGlassView];
 
     self.cameraTintView = [[UIView alloc] init];
     self.cameraTintView.userInteractionEnabled = NO;
@@ -662,52 +656,26 @@ static AVSystemController *KZSharedAVSystemController(void) {
 - (void)applyCameraBubbleStyle {
     if (!self.cameraBubbleView) return;
     KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
-    KZIslandVisualStyle style = p.visualStyle;
-    BOOL light = (style == KZIslandVisualStyleLightGlass);
 
-    self.cameraBubbleView.layer.borderWidth = 0.0;
-    self.cameraBubbleView.layer.borderColor = [UIColor clearColor].CGColor;
-
-    switch (style) {
-        case KZIslandVisualStyleOLED:
-            [self.cameraGlassView applyPreset:KZGlassPresetHidden accentColor:nil];
-            self.cameraTintView.hidden = NO;
-            self.cameraTintView.backgroundColor = [UIColor blackColor];
-            self.cameraTintView.alpha = p.backgroundAlpha;
-            if (p.showSubtleBorder) {
-                self.cameraBubbleView.layer.borderWidth = 0.6;
-                self.cameraBubbleView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.16].CGColor;
-            }
-            break;
-        case KZIslandVisualStyleLiquidGlass:
-            self.cameraTintView.hidden = YES;
-            [self.cameraGlassView applyPreset:KZGlassPresetDarkLiquid accentColor:nil];
-            break;
-        case KZIslandVisualStyleLightGlass:
-            self.cameraTintView.hidden = YES;
-            [self.cameraGlassView applyPreset:KZGlassPresetLightLiquid accentColor:nil];
-            break;
-        case KZIslandVisualStyleTitanium:
-            self.cameraTintView.hidden = YES;
-            [self.cameraGlassView applyPreset:KZGlassPresetTitanium accentColor:nil];
-            break;
-        case KZIslandVisualStyleNeonGlow:
-            self.cameraTintView.hidden = YES;
-            [self.cameraGlassView applyPreset:KZGlassPresetNeon accentColor:[UIColor colorWithRed:0.35 green:0.78 blue:1.0 alpha:1.0]];
-            break;
-        case KZIslandVisualStyleMinimal:
-            self.cameraTintView.hidden = YES;
-            [self.cameraGlassView applyPreset:KZGlassPresetMinimal accentColor:nil];
-            break;
+    self.cameraBubbleView.backgroundColor = [UIColor clearColor];
+    self.cameraTintView.hidden = NO;
+    self.cameraTintView.backgroundColor = [UIColor blackColor];
+    self.cameraTintView.alpha = p.backgroundAlpha;
+    if (p.showSubtleBorder) {
+        self.cameraBubbleView.layer.borderWidth = 0.65;
+        self.cameraBubbleView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.16].CGColor;
+    } else {
+        self.cameraBubbleView.layer.borderWidth = 0.0;
+        self.cameraBubbleView.layer.borderColor = [UIColor clearColor].CGColor;
     }
 
     UIColor *fill = nil;
     UIColor *rim = nil;
-    CGFloat glintAlpha = 0.50;
+    CGFloat glintAlpha = 0.52;
     switch (p.cameraDotColor) {
         case KZIslandCameraColorBlack:
-            fill = [UIColor colorWithWhite:0.03 alpha:1.0];
-            rim = [UIColor colorWithWhite:(light ? 0.35 : 0.45) alpha:0.55];
+            fill = [UIColor colorWithWhite:0.04 alpha:1.0];
+            rim = [UIColor colorWithWhite:0.42 alpha:0.55];
             glintAlpha = 0.28;
             break;
         case KZIslandCameraColorBlue:
@@ -732,7 +700,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
             break;
         case KZIslandCameraColorSilver:
             fill = [UIColor colorWithRed:0.88 green:0.90 blue:0.94 alpha:1.0];
-            rim = [UIColor colorWithWhite:(light ? 0.50 : 1.0) alpha:0.85];
+            rim = [UIColor colorWithWhite:1.0 alpha:0.85];
             glintAlpha = 0.90;
             break;
         case KZIslandCameraColorAppleNavy:
@@ -747,14 +715,10 @@ static AVSystemController *KZSharedAVSystemController(void) {
     self.cameraLensView.layer.borderColor = rim.CGColor;
     self.cameraGlintView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:glintAlpha];
 
-    if (style == KZIslandVisualStyleNeonGlow && p.cameraDotColor != KZIslandCameraColorBlack && p.cameraDotColor != KZIslandCameraColorAppleNavy) {
-        [self.cameraGlassView applyPreset:KZGlassPresetNeon accentColor:fill];
-    }
-
     BOOL dualCam = (p.idleStyle == KZIslandIdleStyleDualCamera);
     self.cameraSecondLensView.hidden = !dualCam;
-    self.cameraSecondLensView.backgroundColor = [UIColor colorWithWhite:(light ? 0.25 : 0.14) alpha:1.0];
-    self.cameraSecondLensView.layer.borderColor = [UIColor colorWithWhite:(light ? 0.5 : 0.35) alpha:0.55].CGColor;
+    self.cameraSecondLensView.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1.0];
+    self.cameraSecondLensView.layer.borderColor = [UIColor colorWithWhite:0.35 alpha:0.55].CGColor;
 }
 
 - (CGFloat)cameraBubbleWidthForHeight:(CGFloat)h {
@@ -772,9 +736,6 @@ static AVSystemController *KZSharedAVSystemController(void) {
     CGRect targetCam = CGRectMake(camX, camY, camW, d);
     self.cameraBubbleView.frame = targetCam;
     self.cameraBubbleView.layer.cornerRadius = d * 0.5;
-    self.cameraGlassView.cornerRadius = d * 0.5;
-    self.cameraGlassView.frame = self.cameraBubbleView.bounds;
-    [self.cameraGlassView layoutIfNeeded];
     self.cameraTintView.frame = self.cameraBubbleView.bounds;
 
     BOOL dualCam = ([KZIslandPrefs sharedPrefs].idleStyle == KZIslandIdleStyleDualCamera);
@@ -889,8 +850,10 @@ static AVSystemController *KZSharedAVSystemController(void) {
     KZIslandMode mode = [self resolvedTargetMode];
     CGSize size = [self.pillView desiredSizeForMode:mode containerWidth:CGRectGetWidth(bounds)];
 
+    KZIslandNotchShape shape = p.notchShape;
     BOOL hideIdle = (mode == KZIslandModeIdle && (p.idleStyle == KZIslandIdleStyleAutoHide || self.isTempDismissed));
-    BOOL showDetachedCam = (mode == KZIslandModeIdle && !hideIdle && !p.mergeCameraWithClock);
+    BOOL shapeSupportsDetachedCam = (shape == KZIslandShapeDualHole) || (shape == KZIslandShapePill && !p.mergeCameraWithClock);
+    BOOL showDetachedCam = (mode == KZIslandModeIdle && !hideIdle && shapeSupportsDetachedCam);
     CGFloat targetAlpha = hideIdle ? 0.0 : 1.0;
 
     // When detached, center the [Clock Pill] + (6pt) + [Camera Dot] pair cleanly together!
@@ -900,7 +863,9 @@ static AVSystemController *KZSharedAVSystemController(void) {
 
     CGFloat x = (CGRectGetWidth(bounds) - groupW) * 0.5 + p.offsetX;
     x = MAX(6.0, MIN(CGRectGetWidth(bounds) - groupW - 6.0, x));
-    CGFloat targetY = p.offsetY;
+    BOOL topFlushShape = (shape == KZIslandShapeNotch || shape == KZIslandShapeWideBar || shape == KZIslandShapeWaterdrop);
+    BOOL expandedCard = [self isExpandedCardMode:mode] || mode == KZIslandModeIncomingCall;
+    CGFloat targetY = (topFlushShape && !expandedCard) ? 0.0 : p.offsetY;
     CGRect targetFrame = CGRectMake(x, targetY, size.width, size.height);
 
     BOOL expanded = [self isExpandedCardMode:mode];
@@ -2116,17 +2081,66 @@ static void KZSafeSetKVC(id obj, NSString *key, id value) {
     self.dismissBackdrop.hidden = YES;
     self.window.hidden = YES;
 
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.10 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        Class ssCls = NSClassFromString(@"SBScreenShotter");
-        if (ssCls && [ssCls respondsToSelector:@selector(sharedInstance)]) {
-            SBScreenShotter *shotter = (SBScreenShotter *)[ssCls sharedInstance];
-            if (shotter && [shotter respondsToSelector:@selector(saveScreenshot:)]) {
-                [shotter saveScreenshot:YES];
-            }
-        }
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.30 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    __weak typeof(self) weakSelf = self;
+    __block BOOL restored = NO;
+    void (^restoreWindow)(void) = ^{
+        if (restored) return;
+        restored = YES;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) self = weakSelf;
+            if (!self) return;
             self.isTakingOwnScreenshot = NO;
             [self updatePresentationAnimated:NO];
+        });
+    };
+
+    // Wait briefly so Quick Actions disappears completely from the captured framebuffer
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.18 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        @try {
+            SpringBoard *sb = (SpringBoard *)[UIApplication sharedApplication];
+            BOOL triggered = NO;
+
+            // Primary iOS 11–26 API (same call used by AssistiveTouch & VoiceOver!)
+            if (sb && [sb respondsToSelector:@selector(_takeScreenshotAndEdit:)]) {
+                [sb _takeScreenshotAndEdit:YES];
+                triggered = YES;
+            } else if (sb && [sb respondsToSelector:@selector(takeScreenshotAndEdit:)]) {
+                [sb takeScreenshotAndEdit:YES];
+                triggered = YES;
+            } else if (sb && [sb respondsToSelector:@selector(takeScreenshot)]) {
+                [sb takeScreenshot];
+                triggered = YES;
+            }
+
+            // Secondary iOS 10–18 API via SBScreenshotManager
+            if (!triggered && sb && [sb respondsToSelector:@selector(screenshotManager)]) {
+                SBScreenshotManager *mgr = [sb screenshotManager];
+                if (mgr && [mgr respondsToSelector:@selector(saveScreenshotsWithCompletion:)]) {
+                    [mgr saveScreenshotsWithCompletion:^{
+                        restoreWindow();
+                    }];
+                    triggered = YES;
+                } else if (mgr && [mgr respondsToSelector:@selector(saveScreenshots)]) {
+                    [mgr saveScreenshots];
+                    triggered = YES;
+                }
+            }
+
+            // Legacy iOS <= 9 fallback
+            if (!triggered) {
+                Class ssCls = NSClassFromString(@"SBScreenShotter");
+                if (ssCls && [ssCls respondsToSelector:@selector(sharedInstance)]) {
+                    SBScreenShotter *shotter = (SBScreenShotter *)[ssCls sharedInstance];
+                    if (shotter && [shotter respondsToSelector:@selector(saveScreenshot:)]) {
+                        [shotter saveScreenshot:YES];
+                    }
+                }
+            }
+        } @catch (__unused NSException *e) {}
+
+        // Guarantee island reappears even if callback didn't fire
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.65 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            restoreWindow();
         });
     });
 }

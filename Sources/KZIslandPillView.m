@@ -3,7 +3,66 @@
 #import "KZIslandAudioVisualizer.h"
 #import "KZIslandFlashlightView.h"
 #import "KZIslandProgressBar.h"
-#import "KZIslandLiquidGlassView.h"
+
+static UIBezierPath *KZSilhouettePath(CGRect bounds, KZIslandNotchShape shape, BOOL isIdle, BOOL isCompactTopAttached, CGFloat pillCornerRadius) {
+    CGFloat w = CGRectGetWidth(bounds);
+    CGFloat h = CGRectGetHeight(bounds);
+    if (w < 1.0 || h < 1.0) return [UIBezierPath bezierPathWithRect:bounds];
+
+    if (isIdle && shape == KZIslandShapeDot) {
+        return [UIBezierPath bezierPathWithOvalInRect:bounds];
+    }
+
+    if (isIdle && shape == KZIslandShapeWaterdrop) {
+        // Smooth C1-continuous bell / teardrop hugging top edge y = 0
+        UIBezierPath *p = [UIBezierPath bezierPath];
+        [p moveToPoint:CGPointMake(0, 0)];
+        [p addLineToPoint:CGPointMake(w, 0)];
+        [p addCurveToPoint:CGPointMake(w * 0.5, h)
+             controlPoint1:CGPointMake(w * 0.78, 0)
+             controlPoint2:CGPointMake(w * 0.78, h)];
+        [p addCurveToPoint:CGPointMake(0, 0)
+             controlPoint1:CGPointMake(w * 0.22, h)
+             controlPoint2:CGPointMake(w * 0.22, 0)];
+        [p closePath];
+        return p;
+    }
+
+    if ((isIdle || isCompactTopAttached) && shape == KZIslandShapeNotch) {
+        // Authentic iPhone X–14 Notch with concave outer top ears & rounded bottom corners
+        CGFloat earR = MIN(7.0, MIN(h * 0.30, w * 0.12));
+        CGFloat bodyW = MAX(8.0, w - earR * 2.0);
+        CGFloat botR = MIN(15.0, MIN(h * 0.56, bodyW * 0.35));
+
+        UIBezierPath *p = [UIBezierPath bezierPath];
+        [p moveToPoint:CGPointMake(0, 0)];
+        [p addLineToPoint:CGPointMake(w, 0)];
+        // Top-right concave ear curving inward into right vertical wall
+        [p addQuadCurveToPoint:CGPointMake(w - earR, earR) controlPoint:CGPointMake(w - earR, 0)];
+        [p addLineToPoint:CGPointMake(w - earR, h - botR)];
+        // Bottom-right convex corner
+        [p addArcWithCenter:CGPointMake(w - earR - botR, h - botR) radius:botR startAngle:0 endAngle:M_PI_2 clockwise:YES];
+        // Bottom edge
+        [p addLineToPoint:CGPointMake(earR + botR, h)];
+        // Bottom-left convex corner
+        [p addArcWithCenter:CGPointMake(earR + botR, h - botR) radius:botR startAngle:M_PI_2 endAngle:M_PI clockwise:YES];
+        [p addLineToPoint:CGPointMake(earR, earR)];
+        // Top-left concave ear curving outward back to (0, 0)
+        [p addQuadCurveToPoint:CGPointMake(0, 0) controlPoint:CGPointMake(earR, 0)];
+        [p closePath];
+        return p;
+    }
+
+    if ((isIdle || isCompactTopAttached) && shape == KZIslandShapeWideBar) {
+        CGFloat botR = MIN(11.0, h * 0.54);
+        return [UIBezierPath bezierPathWithRoundedRect:bounds
+                                     byRoundingCorners:(UIRectCornerBottomLeft | UIRectCornerBottomRight)
+                                           cornerRadii:CGSizeMake(botR, botR)];
+    }
+
+    CGFloat cr = MIN(pillCornerRadius, h * 0.5);
+    return [UIBezierPath bezierPathWithRoundedRect:bounds cornerRadius:cr];
+}
 
 static UIFont *KZRoundedClockFont(CGFloat size, UIFontWeight weight) {
     UIFont *base = [UIFont systemFontOfSize:size weight:weight];
@@ -55,8 +114,9 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 
 @property (nonatomic, assign) KZIslandMode currentMode;
 
-@property (nonatomic, strong) KZIslandLiquidGlassView *liquidGlassView;
-@property (nonatomic, strong) UIView *solidBackgroundView;
+@property (nonatomic, strong) CAShapeLayer *shapeBackgroundLayer;
+@property (nonatomic, strong) CAShapeLayer *shapeBorderLayer;
+@property (nonatomic, strong) CAShapeLayer *contentMaskLayer;
 @property (nonatomic, strong) UIView *contentContainer;
 
 // Idle
@@ -64,6 +124,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 @property (nonatomic, strong) UILabel *idleClockLabel;
 @property (nonatomic, strong) UILabel *idleBatteryLabel;
 @property (nonatomic, strong) UIView *cameraDotView;
+@property (nonatomic, strong) UIView *cameraGlintView;
 @property (nonatomic, strong) UIView *sensorDotView;
 @property (nonatomic, strong) UIView *statusDotView;
 
@@ -166,9 +227,9 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
         _primaryTextColor = [UIColor whiteColor];
         _secondaryTextColor = [UIColor colorWithWhite:0.75 alpha:1.0];
 
-        self.clipsToBounds = YES;
-        self.layer.cornerCurve = kCACornerCurveContinuous;
-        self.layer.masksToBounds = YES;
+        self.backgroundColor = [UIColor clearColor];
+        self.clipsToBounds = NO;
+        self.layer.masksToBounds = NO;
 
         [self setupBackgrounds];
         [self setupIdleView];
@@ -190,17 +251,23 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 }
 
 - (void)setupBackgrounds {
-    self.liquidGlassView = [[KZIslandLiquidGlassView alloc] initWithFrame:self.bounds];
-    [self addSubview:self.liquidGlassView];
-
-    self.solidBackgroundView = [[UIView alloc] init];
-    self.solidBackgroundView.backgroundColor = [UIColor blackColor];
-    self.solidBackgroundView.userInteractionEnabled = NO;
-    [self addSubview:self.solidBackgroundView];
+    self.shapeBackgroundLayer = [CAShapeLayer layer];
+    self.shapeBackgroundLayer.fillColor = [UIColor blackColor].CGColor;
+    self.shapeBackgroundLayer.strokeColor = [UIColor clearColor].CGColor;
+    [self.layer addSublayer:self.shapeBackgroundLayer];
 
     self.contentContainer = [[UIView alloc] init];
     self.contentContainer.backgroundColor = [UIColor clearColor];
+    self.contentMaskLayer = [CAShapeLayer layer];
+    self.contentMaskLayer.fillColor = [UIColor whiteColor].CGColor;
+    self.contentContainer.layer.mask = self.contentMaskLayer;
     [self addSubview:self.contentContainer];
+
+    self.shapeBorderLayer = [CAShapeLayer layer];
+    self.shapeBorderLayer.fillColor = [UIColor clearColor].CGColor;
+    self.shapeBorderLayer.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.16].CGColor;
+    self.shapeBorderLayer.lineWidth = 0.65;
+    [self.layer addSublayer:self.shapeBorderLayer];
 }
 
 - (void)setupIdleView {
@@ -212,7 +279,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.idleClockLabel.textColor = [UIColor whiteColor];
     self.idleClockLabel.textAlignment = NSTextAlignmentCenter;
     self.idleClockLabel.adjustsFontSizeToFitWidth = YES;
-    self.idleClockLabel.minimumScaleFactor = 0.72;
+    self.idleClockLabel.minimumScaleFactor = 0.70;
     self.idleClockLabel.text = @"00:00";
     [self.idleView addSubview:self.idleClockLabel];
 
@@ -221,15 +288,20 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.idleBatteryLabel.textColor = [UIColor systemGreenColor];
     self.idleBatteryLabel.textAlignment = NSTextAlignmentRight;
     self.idleBatteryLabel.adjustsFontSizeToFitWidth = YES;
-    self.idleBatteryLabel.minimumScaleFactor = 0.75;
+    self.idleBatteryLabel.minimumScaleFactor = 0.72;
     self.idleBatteryLabel.hidden = YES;
     [self.idleView addSubview:self.idleBatteryLabel];
 
     self.cameraDotView = [[UIView alloc] init];
     self.cameraDotView.backgroundColor = [UIColor colorWithRed:0.06 green:0.09 blue:0.18 alpha:1.0];
     self.cameraDotView.layer.borderColor = [UIColor colorWithRed:0.35 green:0.45 blue:0.65 alpha:0.60].CGColor;
-    self.cameraDotView.layer.borderWidth = 0.8;
+    self.cameraDotView.layer.borderWidth = 0.85;
     [self.idleView addSubview:self.cameraDotView];
+
+    self.cameraGlintView = [[UIView alloc] init];
+    self.cameraGlintView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.55];
+    self.cameraGlintView.userInteractionEnabled = NO;
+    [self.cameraDotView addSubview:self.cameraGlintView];
 
     self.sensorDotView = [[UIView alloc] init];
     self.sensorDotView.backgroundColor = [UIColor colorWithWhite:0.11 alpha:1.0];
@@ -644,102 +716,89 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 
 #pragma mark - Sizing
 
+- (BOOL)isCompactTopAttachedMode:(KZIslandMode)mode {
+    return mode == KZIslandModeIdle
+        || mode == KZIslandModeCompactMusic
+        || mode == KZIslandModeNotice
+        || mode == KZIslandModeVolumeHUD
+        || mode == KZIslandModeBrightnessHUD
+        || mode == KZIslandModeActiveCall
+        || mode == KZIslandModeTimerCompact;
+}
+
 - (CGSize)desiredSizeForMode:(KZIslandMode)mode containerWidth:(CGFloat)containerWidth {
     KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
     CGFloat s = p.globalScale;
     CGFloat maxW = MAX(200.0, containerWidth - 16.0);
+    KZIslandNotchShape shape = p.notchShape;
 
     switch (mode) {
         case KZIslandModeIdle:
-            return CGSizeMake(MIN(maxW, p.pillWidth), p.pillHeight);
-        case KZIslandModeCompactMusic:
-            return CGSizeMake(MIN(maxW, MAX(124.0, (p.pillWidth + 52.0) * s)), MAX(24.0, (p.pillHeight + 4.0) * s));
+            switch (shape) {
+                case KZIslandShapeDot: {
+                    CGFloat d = MAX(18.0, MIN(32.0, p.pillHeight));
+                    return CGSizeMake(d, d);
+                }
+                case KZIslandShapeWaterdrop:
+                    return CGSizeMake(MAX(56.0, MIN(74.0, p.pillHeight * 2.85)), MAX(23.0, p.pillHeight + 3.0));
+                case KZIslandShapeNotch:
+                    return CGSizeMake(MIN(maxW, MAX(124.0, p.pillWidth + 32.0)), MAX(22.0, p.pillHeight + 1.0));
+                case KZIslandShapeWideBar:
+                    return CGSizeMake(MIN(maxW, MAX(172.0, p.pillWidth + 68.0)), MAX(19.0, p.pillHeight - 2.0));
+                case KZIslandShapeDualHole:
+                case KZIslandShapePill:
+                default:
+                    return CGSizeMake(MIN(maxW, p.pillWidth), p.pillHeight);
+            }
+        case KZIslandModeCompactMusic: {
+            CGFloat extra = (shape == KZIslandShapeNotch) ? 14.0 : 0.0;
+            return CGSizeMake(MIN(maxW, MAX(124.0, (p.pillWidth + 52.0 + extra) * s)), MAX(24.0, (p.pillHeight + 4.0) * s));
+        }
         case KZIslandModeExpandedMusic:
             return CGSizeMake(MIN(maxW, 342.0 * s), MAX(144.0, 158.0 * s));
         case KZIslandModeNotice:
-            return CGSizeMake(MIN(maxW, 224.0 * s), MAX(28.0, 32.0 * s));
+            return CGSizeMake(MIN(maxW, (224.0 + ((shape == KZIslandShapeNotch) ? 14.0 : 0.0)) * s), MAX(28.0, 32.0 * s));
         case KZIslandModeVolumeHUD:
         case KZIslandModeBrightnessHUD:
-            return CGSizeMake(MIN(maxW, 216.0 * s), MAX(28.0, 32.0 * s));
+            return CGSizeMake(MIN(maxW, (216.0 + ((shape == KZIslandShapeNotch) ? 14.0 : 0.0)) * s), MAX(28.0, 32.0 * s));
         case KZIslandModeActiveCall:
-            return CGSizeMake(MIN(maxW, 220.0 * s), MAX(28.0, 32.0 * s));
+            return CGSizeMake(MIN(maxW, (220.0 + ((shape == KZIslandShapeNotch) ? 14.0 : 0.0)) * s), MAX(28.0, 32.0 * s));
         case KZIslandModeIncomingCall:
             return CGSizeMake(MIN(maxW, MAX(304.0, 342.0 * s)), MAX(62.0, 68.0 * s));
         case KZIslandModeFlashlightCard:
-            // Sleek compact Dynamic Island flashlight card
             return CGSizeMake(MIN(containerWidth - 20.0, 246.0), 188.0);
         case KZIslandModeTimerCompact:
-            return CGSizeMake(MIN(maxW, 148.0 * s), MAX(26.0, 29.0 * s));
+            return CGSizeMake(MIN(maxW, (148.0 + ((shape == KZIslandShapeNotch) ? 14.0 : 0.0)) * s), MAX(26.0, 29.0 * s));
         case KZIslandModeTimerExpanded:
-            // Fixed spacious height so buttons & preset chips NEVER overlap at any scale
             return CGSizeMake(MIN(maxW, MAX(286.0, 316.0 * s)), 166.0);
         case KZIslandModeQuickActions:
             return CGSizeMake(MIN(maxW, MAX(278.0, 298.0 * s)), 64.0);
     }
 }
 
-#pragma mark - Styles & Preferences
+#pragma mark - OLED Pure Black Styling & Preferences
 
 - (void)applyVisualStyle {
     KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
-    KZIslandVisualStyle style = p.visualStyle;
-    BOOL light = (style == KZIslandVisualStyleLightGlass);
-    self.isLightStyle = light;
+    self.isLightStyle = NO;
 
-    self.primaryTextColor = light ? [UIColor colorWithWhite:0.08 alpha:1.0] : [UIColor whiteColor];
-    self.secondaryTextColor = light ? [UIColor colorWithWhite:0.25 alpha:0.9] : [UIColor colorWithWhite:0.78 alpha:1.0];
+    self.primaryTextColor = [UIColor whiteColor];
+    self.secondaryTextColor = [UIColor colorWithWhite:0.74 alpha:1.0];
 
+    self.backgroundColor = [UIColor clearColor];
     self.layer.borderWidth = 0.0;
     self.layer.borderColor = [UIColor clearColor].CGColor;
     self.idleClockLabel.layer.shadowOpacity = 0.0;
     self.expandedTitleLabel.layer.shadowOpacity = 0.0;
 
-    switch (style) {
-        case KZIslandVisualStyleOLED:
-            [self.liquidGlassView applyPreset:KZGlassPresetHidden accentColor:self.accentColor];
-            self.solidBackgroundView.hidden = NO;
-            self.solidBackgroundView.backgroundColor = [UIColor blackColor];
-            self.solidBackgroundView.alpha = p.backgroundAlpha;
-            if (p.showSubtleBorder) {
-                self.layer.borderWidth = 0.55;
-                self.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.15].CGColor;
-            }
-            break;
-
-        case KZIslandVisualStyleLiquidGlass:
-            self.solidBackgroundView.hidden = YES;
-            [self.liquidGlassView applyPreset:KZGlassPresetDarkLiquid accentColor:self.accentColor];
-            self.idleClockLabel.layer.shadowColor = [UIColor blackColor].CGColor;
-            self.idleClockLabel.layer.shadowOpacity = 0.28;
-            self.idleClockLabel.layer.shadowRadius = 1.6;
-            self.idleClockLabel.layer.shadowOffset = CGSizeMake(0, 0.6);
-            self.expandedTitleLabel.layer.shadowColor = [UIColor blackColor].CGColor;
-            self.expandedTitleLabel.layer.shadowOpacity = 0.26;
-            self.expandedTitleLabel.layer.shadowRadius = 1.6;
-            self.expandedTitleLabel.layer.shadowOffset = CGSizeMake(0, 0.6);
-            break;
-
-        case KZIslandVisualStyleNeonGlow: {
-            UIColor *glow = (self.currentMode == KZIslandModeNotice) ? self.currentNoticeColor : self.accentColor;
-            self.solidBackgroundView.hidden = YES;
-            [self.liquidGlassView applyPreset:KZGlassPresetNeon accentColor:glow];
-            break;
-        }
-
-        case KZIslandVisualStyleTitanium:
-            self.solidBackgroundView.hidden = YES;
-            [self.liquidGlassView applyPreset:KZGlassPresetTitanium accentColor:self.accentColor];
-            break;
-
-        case KZIslandVisualStyleMinimal:
-            self.solidBackgroundView.hidden = YES;
-            [self.liquidGlassView applyPreset:KZGlassPresetMinimal accentColor:self.accentColor];
-            break;
-
-        case KZIslandVisualStyleLightGlass:
-            self.solidBackgroundView.hidden = YES;
-            [self.liquidGlassView applyPreset:KZGlassPresetLightLiquid accentColor:self.accentColor];
-            break;
+    // Pure Apple OLED Black silhouette fill + optional crisp subtle edge stroke
+    self.shapeBackgroundLayer.fillColor = [UIColor colorWithWhite:0.0 alpha:p.backgroundAlpha].CGColor;
+    if (p.showSubtleBorder) {
+        self.shapeBorderLayer.hidden = NO;
+        self.shapeBorderLayer.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.16].CGColor;
+        self.shapeBorderLayer.lineWidth = 0.65;
+    } else {
+        self.shapeBorderLayer.hidden = YES;
     }
 
     self.idleClockLabel.textColor = self.primaryTextColor;
@@ -756,25 +815,24 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.brightnessPercentLabel.textColor = self.primaryTextColor;
     self.callNameLabel.textColor = self.primaryTextColor;
     self.incomingCallerLabel.textColor = self.primaryTextColor;
-    self.incomingSubtitleLabel.textColor = light ? [UIColor colorWithRed:0.06 green:0.56 blue:0.22 alpha:1.0]
-                                                 : [UIColor colorWithRed:0.35 green:0.92 blue:0.52 alpha:1.0];
+    self.incomingSubtitleLabel.textColor = [UIColor colorWithRed:0.35 green:0.92 blue:0.52 alpha:1.0];
     self.timerBigLabel.textColor = self.primaryTextColor;
     self.timerCancelButton.tintColor = self.primaryTextColor;
-    self.timerCancelButton.backgroundColor = light ? [UIColor colorWithWhite:0.0 alpha:0.08] : [UIColor colorWithWhite:1.0 alpha:0.15];
+    self.timerCancelButton.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.14];
     for (UIView *sub in self.timerPresetStack.arrangedSubviews) {
         if ([sub isKindOfClass:[UIButton class]]) {
             UIButton *b = (UIButton *)sub;
-            b.backgroundColor = light ? [UIColor colorWithWhite:0.0 alpha:0.08] : [UIColor colorWithWhite:1.0 alpha:0.14];
+            b.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.13];
             [b setTitleColor:self.primaryTextColor forState:UIControlStateNormal];
         }
     }
-    UIColor *trackCol = light ? [UIColor colorWithWhite:0.0 alpha:0.14] : [UIColor colorWithWhite:1.0 alpha:0.20];
+    UIColor *trackCol = [UIColor colorWithWhite:1.0 alpha:0.20];
     self.progressBar.trackColor = trackCol;
     self.volumeProgressView.trackTintColor = trackCol;
     self.brightnessProgressView.trackTintColor = trackCol;
     self.timerProgressBar.trackTintColor = trackCol;
 
-    [self.flashlightView applyLightStyle:light
+    [self.flashlightView applyLightStyle:NO
                             primaryColor:self.primaryTextColor
                           secondaryColor:self.secondaryTextColor
                              accentColor:self.accentColor];
@@ -787,13 +845,20 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     void (^applyBlock)(void) = ^{
         [self applyVisualStyle];
 
-        // Clock shows across ALL visual styles when alwaysShowClock is ON (unless AutoHide)
-        BOOL wantsClock = (p.idleStyle == KZIslandIdleStyleMiniClock ||
-                           p.idleStyle == KZIslandIdleStyleClockBattery ||
-                           (p.alwaysShowClock && p.idleStyle != KZIslandIdleStyleAutoHide));
-        BOOL showBat = (p.idleStyle == KZIslandIdleStyleClockBattery);
-        BOOL mergedCam = p.mergeCameraWithClock;
-        BOOL dualCam = (p.idleStyle == KZIslandIdleStyleDualCamera);
+        KZIslandNotchShape shape = p.notchShape;
+        BOOL isPureLensShape = (shape == KZIslandShapeDot || shape == KZIslandShapeWaterdrop);
+        BOOL isWideBar = (shape == KZIslandShapeWideBar);
+        BOOL isNotch = (shape == KZIslandShapeNotch);
+        BOOL isDualHole = (shape == KZIslandShapeDualHole);
+
+        BOOL wantsClock = !isPureLensShape && (isWideBar ||
+                                                p.idleStyle == KZIslandIdleStyleMiniClock ||
+                                                p.idleStyle == KZIslandIdleStyleClockBattery ||
+                                                (p.alwaysShowClock && p.idleStyle != KZIslandIdleStyleAutoHide));
+        BOOL showBat = !isPureLensShape && (isWideBar || p.idleStyle == KZIslandIdleStyleClockBattery);
+        // Dot, Waterdrop, Notch & WideBar always house the lens inside; DualHole always detaches it beside the pill!
+        BOOL mergedCam = isDualHole ? NO : (isPureLensShape || isNotch || isWideBar || p.mergeCameraWithClock);
+        BOOL dualCam = (p.idleStyle == KZIslandIdleStyleDualCamera) && !isPureLensShape && !isWideBar;
 
         self.idleClockLabel.hidden = !wantsClock;
         self.idleBatteryLabel.hidden = !showBat;
@@ -801,45 +866,53 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
         self.sensorDotView.hidden = !(mergedCam && dualCam);
 
         if (mergedCam) {
-            BOOL light = (p.visualStyle == KZIslandVisualStyleLightGlass);
             UIColor *fill = nil;
             UIColor *rim = nil;
+            CGFloat glintAlpha = 0.55;
             switch (p.cameraDotColor) {
                 case KZIslandCameraColorBlack:
-                    fill = [UIColor colorWithWhite:0.03 alpha:1.0];
-                    rim = [UIColor colorWithWhite:(light ? 0.35 : 0.45) alpha:0.55];
+                    fill = [UIColor colorWithWhite:0.04 alpha:1.0];
+                    rim = [UIColor colorWithWhite:0.42 alpha:0.55];
+                    glintAlpha = 0.28;
                     break;
                 case KZIslandCameraColorBlue:
                     fill = [UIColor colorWithRed:0.04 green:0.52 blue:1.0 alpha:1.0];
                     rim = [UIColor colorWithRed:0.45 green:0.78 blue:1.0 alpha:0.75];
+                    glintAlpha = 0.65;
                     break;
                 case KZIslandCameraColorGreen:
                     fill = [UIColor colorWithRed:0.19 green:0.82 blue:0.35 alpha:1.0];
                     rim = [UIColor colorWithRed:0.56 green:0.95 blue:0.65 alpha:0.75];
+                    glintAlpha = 0.62;
                     break;
                 case KZIslandCameraColorAmber:
                     fill = [UIColor colorWithRed:1.0 green:0.62 blue:0.04 alpha:1.0];
                     rim = [UIColor colorWithRed:1.0 green:0.82 blue:0.42 alpha:0.78];
+                    glintAlpha = 0.60;
                     break;
                 case KZIslandCameraColorPurple:
                     fill = [UIColor colorWithRed:0.75 green:0.35 blue:0.95 alpha:1.0];
                     rim = [UIColor colorWithRed:0.88 green:0.65 blue:1.0 alpha:0.78];
+                    glintAlpha = 0.65;
                     break;
                 case KZIslandCameraColorSilver:
                     fill = [UIColor colorWithRed:0.88 green:0.90 blue:0.94 alpha:1.0];
-                    rim = [UIColor colorWithWhite:(light ? 0.50 : 1.0) alpha:0.85];
+                    rim = [UIColor colorWithWhite:1.0 alpha:0.85];
+                    glintAlpha = 0.90;
                     break;
                 case KZIslandCameraColorAppleNavy:
                 default:
                     fill = [UIColor colorWithRed:0.06 green:0.10 blue:0.22 alpha:1.0];
                     rim = [UIColor colorWithRed:0.38 green:0.52 blue:0.78 alpha:0.68];
+                    glintAlpha = 0.55;
                     break;
             }
             self.cameraDotView.backgroundColor = fill;
             self.cameraDotView.layer.borderColor = rim.CGColor;
             self.cameraDotView.layer.borderWidth = 0.85;
-            self.sensorDotView.backgroundColor = [UIColor colorWithWhite:(light ? 0.25 : 0.14) alpha:1.0];
-            self.sensorDotView.layer.borderColor = [UIColor colorWithWhite:(light ? 0.5 : 0.35) alpha:0.55].CGColor;
+            self.cameraGlintView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:glintAlpha];
+            self.sensorDotView.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1.0];
+            self.sensorDotView.layer.borderColor = [UIColor colorWithWhite:0.35 alpha:0.55].CGColor;
         }
 
         UIColor *tint = p.albumTintEnabled ? self.accentColor : self.primaryTextColor;
@@ -858,85 +931,136 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     }
 }
 
-- (void)updateCornerRadiusForCurrentMode {
+- (CGFloat)cornerRadiusForCurrentMode {
     KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
-    if (self.currentMode == KZIslandModeFlashlightCard) {
-        self.layer.cornerRadius = 34.0;
-    } else if (self.currentMode == KZIslandModeExpandedMusic) {
-        self.layer.cornerRadius = 30.0;
-    } else if (self.currentMode == KZIslandModeTimerExpanded) {
-        self.layer.cornerRadius = 28.0;
-    } else if (self.currentMode == KZIslandModeQuickActions) {
-        self.layer.cornerRadius = 26.0;
-    } else if (self.currentMode == KZIslandModeIncomingCall) {
-        self.layer.cornerRadius = MIN(32.0, CGRectGetHeight(self.bounds) * 0.5);
-    } else if (self.currentMode == KZIslandModeIdle) {
-        self.layer.cornerRadius = MIN(p.cornerRadius, CGRectGetHeight(self.bounds) * 0.5);
-    } else {
-        self.layer.cornerRadius = MIN(CGRectGetHeight(self.bounds) * 0.5, 22.0);
-    }
+    if (self.currentMode == KZIslandModeFlashlightCard) return 34.0;
+    if (self.currentMode == KZIslandModeExpandedMusic) return 30.0;
+    if (self.currentMode == KZIslandModeTimerExpanded) return 28.0;
+    if (self.currentMode == KZIslandModeQuickActions) return 26.0;
+    if (self.currentMode == KZIslandModeIncomingCall) return MIN(32.0, CGRectGetHeight(self.bounds) * 0.5);
+    if (self.currentMode == KZIslandModeIdle) return MIN(p.cornerRadius, CGRectGetHeight(self.bounds) * 0.5);
+    return MIN(CGRectGetHeight(self.bounds) * 0.5, 22.0);
 }
 
-#pragma mark - Layout
+- (void)updateCornerRadiusForCurrentMode {
+    self.layer.cornerRadius = [self cornerRadiusForCurrentMode];
+}
+
+#pragma mark - Layout & Shape Morphing
 
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGRect bounds = self.bounds;
     CGFloat w = CGRectGetWidth(bounds);
     CGFloat h = CGRectGetHeight(bounds);
+    if (w < 1.0 || h < 1.0) return;
 
-    [self updateCornerRadiusForCurrentMode];
-    CGFloat cr = self.layer.cornerRadius;
+    KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
+    KZIslandNotchShape shape = p.notchShape;
+    BOOL isIdle = (self.currentMode == KZIslandModeIdle);
+    BOOL isCompactTop = [self isCompactTopAttachedMode:self.currentMode];
+    CGFloat cr = [self cornerRadiusForCurrentMode];
+    self.layer.cornerRadius = cr;
 
+    // Update OLED shape path, border path & content mask (synced with container spring animation!)
+    UIBezierPath *silhouette = KZSilhouettePath(bounds, shape, isIdle, isCompactTop, cr);
     CAAnimation *boundsAnim = [self.layer animationForKey:@"bounds.size"]
                            ?: [self.layer animationForKey:@"bounds"]
                            ?: [self.layer animationForKey:@"frame"];
-    self.liquidGlassView.cornerRadius = cr;
-    self.liquidGlassView.frame = bounds;
-    if (boundsAnim) {
-        [self.liquidGlassView syncWithContainerAnimation:boundsAnim];
+
+    if ([boundsAnim isKindOfClass:[CABasicAnimation class]] && self.shapeBackgroundLayer.path) {
+        NSArray<CAShapeLayer *> *shapeLayers = @[self.shapeBackgroundLayer, self.shapeBorderLayer, self.contentMaskLayer];
+        for (CAShapeLayer *sl in shapeLayers) {
+            sl.frame = bounds;
+            CABasicAnimation *pAnim = (CABasicAnimation *)[boundsAnim copy];
+            pAnim.keyPath = @"path";
+            pAnim.fromValue = (__bridge id)sl.path;
+            pAnim.toValue = (__bridge id)silhouette.CGPath;
+            [sl addAnimation:pAnim forKey:@"path"];
+            sl.path = silhouette.CGPath;
+        }
+    } else {
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        self.shapeBackgroundLayer.frame = bounds;
+        self.shapeBackgroundLayer.path = silhouette.CGPath;
+        self.shapeBorderLayer.frame = bounds;
+        self.shapeBorderLayer.path = silhouette.CGPath;
+        self.contentMaskLayer.frame = bounds;
+        self.contentMaskLayer.path = silhouette.CGPath;
+        [CATransaction commit];
     }
-    [self.liquidGlassView layoutIfNeeded];
-    self.solidBackgroundView.frame = bounds;
+
     self.contentContainer.frame = bounds;
 
-    // Idle: merged camera dot on right side OR clean centered clock when detached
+    // Extra side inset for Notch concave ears so text/icons stay cleanly inside the notch body
+    CGFloat earInset = ((isIdle || isCompactTop) && shape == KZIslandShapeNotch) ? MIN(7.0, h * 0.30) : 0.0;
+
+    // Idle layout tailored per unique notch shape!
     self.idleView.frame = bounds;
     CGFloat dotSize = 5.0;
-    CGFloat leftPad = self.statusDotView.hidden ? 10.0 : 16.0;
-    self.statusDotView.frame = CGRectMake(7.0, (h - dotSize) * 0.5, dotSize, dotSize);
+    self.statusDotView.frame = CGRectMake(earInset + 7.0, (h - dotSize) * 0.5, dotSize, dotSize);
     self.statusDotView.layer.cornerRadius = dotSize * 0.5;
 
-    CGFloat rightPad = 10.0;
-    if (!self.cameraDotView.hidden) {
-        CGFloat camSize = MAX(8.0, MIN(11.5, h * 0.46));
-        CGFloat sensSize = MAX(6.0, MIN(8.5, h * 0.34));
-        CGFloat camRightMargin = 7.0;
-        self.cameraDotView.frame = CGRectMake(w - camSize - camRightMargin, (h - camSize) * 0.5, camSize, camSize);
+    if (shape == KZIslandShapeDot || shape == KZIslandShapeWaterdrop) {
+        CGFloat camSize = MAX(9.0, MIN(13.5, MIN(w, h) * 0.48));
+        CGFloat cy = (shape == KZIslandShapeWaterdrop) ? (h * 0.45) : (h * 0.5);
+        self.cameraDotView.frame = CGRectMake((w - camSize) * 0.5, cy - camSize * 0.5, camSize, camSize);
         self.cameraDotView.layer.cornerRadius = camSize * 0.5;
-        rightPad = camSize + camRightMargin + 5.0;
+        CGFloat g = MAX(2.2, camSize * 0.24);
+        self.cameraGlintView.frame = CGRectMake(camSize * 0.22, camSize * 0.20, g, g);
+        self.cameraGlintView.layer.cornerRadius = g * 0.5;
+        self.statusDotView.frame = CGRectMake(w * 0.5 - dotSize * 0.5, h - dotSize - 2.5, dotSize, dotSize);
+    } else if (shape == KZIslandShapeWideBar) {
+        CGFloat camSize = MAX(8.5, MIN(11.0, h * 0.50));
+        self.cameraDotView.frame = CGRectMake((w - camSize) * 0.5, (h - camSize) * 0.5, camSize, camSize);
+        self.cameraDotView.layer.cornerRadius = camSize * 0.5;
+        CGFloat g = MAX(2.0, camSize * 0.24);
+        self.cameraGlintView.frame = CGRectMake(camSize * 0.22, camSize * 0.20, g, g);
+        self.cameraGlintView.layer.cornerRadius = g * 0.5;
 
-        if (!self.sensorDotView.hidden) {
-            self.sensorDotView.frame = CGRectMake(CGRectGetMinX(self.cameraDotView.frame) - sensSize - 4.0, (h - sensSize) * 0.5, sensSize, sensSize);
-            self.sensorDotView.layer.cornerRadius = sensSize * 0.5;
-            rightPad += sensSize + 5.0;
-        }
-    }
-
-    CGFloat availW = MAX(24.0, w - leftPad - rightPad);
-    if (!self.idleBatteryLabel.hidden) {
-        CGFloat clockW = availW * 0.54;
-        self.idleClockLabel.frame = CGRectMake(leftPad, 0, clockW, h);
+        CGFloat halfW = MAX(28.0, (w - camSize) * 0.5 - 16.0);
+        self.idleClockLabel.frame = CGRectMake(12.0, 0, halfW, h);
         self.idleClockLabel.textAlignment = NSTextAlignmentLeft;
-        self.idleBatteryLabel.frame = CGRectMake(leftPad + clockW, 0, availW - clockW, h);
+        self.idleBatteryLabel.frame = CGRectMake(w - 12.0 - halfW, 0, halfW, h);
         self.idleBatteryLabel.textAlignment = NSTextAlignmentRight;
-    } else if (!self.cameraDotView.hidden) {
-        self.idleClockLabel.frame = CGRectMake(leftPad, 0, availW, h);
-        self.idleClockLabel.textAlignment = NSTextAlignmentLeft;
+        self.statusDotView.frame = CGRectMake(6.0, (h - dotSize) * 0.5, dotSize, dotSize);
     } else {
-        self.idleClockLabel.frame = CGRectMake(self.statusDotView.hidden ? 8.0 : leftPad, 0,
-                                               self.statusDotView.hidden ? MAX(24.0, w - 16.0) : availW, h);
-        self.idleClockLabel.textAlignment = NSTextAlignmentCenter;
+        CGFloat leftPad = earInset + (self.statusDotView.hidden ? 10.0 : 16.0);
+        CGFloat rightPad = earInset + 10.0;
+        if (!self.cameraDotView.hidden) {
+            CGFloat camSize = MAX(8.0, MIN(11.5, h * 0.46));
+            CGFloat sensSize = MAX(6.0, MIN(8.5, h * 0.34));
+            CGFloat camRightMargin = earInset + 7.5;
+            self.cameraDotView.frame = CGRectMake(w - camSize - camRightMargin, (h - camSize) * 0.5, camSize, camSize);
+            self.cameraDotView.layer.cornerRadius = camSize * 0.5;
+            CGFloat g = MAX(2.0, camSize * 0.24);
+            self.cameraGlintView.frame = CGRectMake(camSize * 0.22, camSize * 0.20, g, g);
+            self.cameraGlintView.layer.cornerRadius = g * 0.5;
+            rightPad = camSize + camRightMargin + 5.0;
+
+            if (!self.sensorDotView.hidden) {
+                self.sensorDotView.frame = CGRectMake(CGRectGetMinX(self.cameraDotView.frame) - sensSize - 4.0, (h - sensSize) * 0.5, sensSize, sensSize);
+                self.sensorDotView.layer.cornerRadius = sensSize * 0.5;
+                rightPad += sensSize + 5.0;
+            }
+        }
+
+        CGFloat availW = MAX(24.0, w - leftPad - rightPad);
+        if (!self.idleBatteryLabel.hidden) {
+            CGFloat clockW = availW * 0.54;
+            self.idleClockLabel.frame = CGRectMake(leftPad, 0, clockW, h);
+            self.idleClockLabel.textAlignment = NSTextAlignmentLeft;
+            self.idleBatteryLabel.frame = CGRectMake(leftPad + clockW, 0, availW - clockW, h);
+            self.idleBatteryLabel.textAlignment = NSTextAlignmentRight;
+        } else if (!self.cameraDotView.hidden) {
+            self.idleClockLabel.frame = CGRectMake(leftPad, 0, availW, h);
+            self.idleClockLabel.textAlignment = NSTextAlignmentLeft;
+        } else {
+            self.idleClockLabel.frame = CGRectMake(self.statusDotView.hidden ? (earInset + 8.0) : leftPad, 0,
+                                                   self.statusDotView.hidden ? MAX(24.0, w - (earInset + 8.0) * 2.0) : availW, h);
+            self.idleClockLabel.textAlignment = NSTextAlignmentCenter;
+        }
     }
     CGFloat fontSize = MAX(10.0, MIN(13.5, h * 0.52));
     self.idleClockLabel.font = KZRoundedClockFont(fontSize, UIFontWeightSemibold);
@@ -944,8 +1068,8 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     // Compact music
     self.compactMusicView.frame = bounds;
     CGFloat artSide = MIN(h - 6.0, 21.0);
-    self.compactArtworkView.frame = CGRectMake(7.0, (h - artSide) * 0.5, artSide, artSide);
-    self.compactVisualizer.frame = CGRectMake(w - 28.0, (h - 14.0) * 0.5, 20.0, 14.0);
+    self.compactArtworkView.frame = CGRectMake(earInset + 7.0, (h - artSide) * 0.5, artSide, artSide);
+    self.compactVisualizer.frame = CGRectMake(w - earInset - 28.0, (h - 14.0) * 0.5, 20.0, 14.0);
 
     // Expanded music
     self.expandedMusicView.frame = bounds;
@@ -973,26 +1097,26 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 
     // Notice
     self.noticeView.frame = bounds;
-    self.noticeIconView.frame = CGRectMake(11.0, (h - 17.0) * 0.5, 17.0, 17.0);
-    self.noticeSubtitleLabel.frame = CGRectMake(w - 68.0, 0, 56.0, h);
-    self.noticeTitleLabel.frame = CGRectMake(34.0, 0, MAX(40.0, w - 104.0), h);
+    self.noticeIconView.frame = CGRectMake(earInset + 11.0, (h - 17.0) * 0.5, 17.0, 17.0);
+    self.noticeSubtitleLabel.frame = CGRectMake(w - earInset - 68.0, 0, 56.0, h);
+    self.noticeTitleLabel.frame = CGRectMake(earInset + 34.0, 0, MAX(40.0, w - earInset * 2.0 - 104.0), h);
 
     // Volume & Brightness
     self.volumeView.frame = bounds;
-    self.volumeIconView.frame = CGRectMake(11.0, (h - 17.0) * 0.5, 17.0, 17.0);
-    self.volumePercentLabel.frame = CGRectMake(w - 44.0, 0, 34.0, h);
-    self.volumeProgressView.frame = CGRectMake(34.0, (h - 5.5) * 0.5, MAX(40.0, w - 82.0), 5.5);
+    self.volumeIconView.frame = CGRectMake(earInset + 11.0, (h - 17.0) * 0.5, 17.0, 17.0);
+    self.volumePercentLabel.frame = CGRectMake(w - earInset - 44.0, 0, 34.0, h);
+    self.volumeProgressView.frame = CGRectMake(earInset + 34.0, (h - 5.5) * 0.5, MAX(40.0, w - earInset * 2.0 - 82.0), 5.5);
 
     self.brightnessView.frame = bounds;
-    self.brightnessIconView.frame = CGRectMake(11.0, (h - 17.0) * 0.5, 17.0, 17.0);
-    self.brightnessPercentLabel.frame = CGRectMake(w - 44.0, 0, 34.0, h);
-    self.brightnessProgressView.frame = CGRectMake(34.0, (h - 5.5) * 0.5, MAX(40.0, w - 82.0), 5.5);
+    self.brightnessIconView.frame = CGRectMake(earInset + 11.0, (h - 17.0) * 0.5, 17.0, 17.0);
+    self.brightnessPercentLabel.frame = CGRectMake(w - earInset - 44.0, 0, 34.0, h);
+    self.brightnessProgressView.frame = CGRectMake(earInset + 34.0, (h - 5.5) * 0.5, MAX(40.0, w - earInset * 2.0 - 82.0), 5.5);
 
     // Call (active)
     self.callView.frame = bounds;
-    self.callIconView.frame = CGRectMake(12.0, (h - 17.0) * 0.5, 17.0, 17.0);
-    self.callTimerLabel.frame = CGRectMake(w - 62.0, 0, 50.0, h);
-    self.callNameLabel.frame = CGRectMake(35.0, 0, MAX(40.0, w - 99.0), h);
+    self.callIconView.frame = CGRectMake(earInset + 12.0, (h - 17.0) * 0.5, 17.0, 17.0);
+    self.callTimerLabel.frame = CGRectMake(w - earInset - 62.0, 0, 50.0, h);
+    self.callNameLabel.frame = CGRectMake(earInset + 35.0, 0, MAX(40.0, w - earInset * 2.0 - 99.0), h);
 
     // Incoming Call Banner
     self.incomingCallView.frame = bounds;
@@ -1020,8 +1144,8 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 
     // Timer compact
     self.timerCompactView.frame = bounds;
-    self.timerCompactIcon.frame = CGRectMake(10.0, (h - 15.0) * 0.5, 15.0, 15.0);
-    self.timerCompactLabel.frame = CGRectMake(30.0, 0, w - 40.0, h);
+    self.timerCompactIcon.frame = CGRectMake(earInset + 10.0, (h - 15.0) * 0.5, 15.0, 15.0);
+    self.timerCompactLabel.frame = CGRectMake(earInset + 30.0, 0, MAX(30.0, w - earInset * 2.0 - 40.0), h);
 
     // Timer expanded: 4 clean non-overlapping bands inside 166pt card!
     self.timerExpandedView.frame = bounds;
@@ -1140,10 +1264,6 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.compactVisualizer.hidden = !visEnabled;
     self.expandedVisualizer.hidden = !visEnabled;
 
-    if (p.visualStyle == KZIslandVisualStyleNeonGlow && self.currentMode != KZIslandModeFlashlightCard) {
-        [self.liquidGlassView applyPreset:KZGlassPresetNeon accentColor:self.accentColor];
-    }
-
     [self updatePlayingStateOnly:isPlaying];
     [self updateProgressElapsed:elapsed duration:duration];
 }
@@ -1167,9 +1287,6 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.noticeTitleLabel.text = title ?: @"";
     self.noticeSubtitleLabel.text = subtitle ?: @"";
     self.noticeSubtitleLabel.textColor = self.currentNoticeColor;
-    if ([KZIslandPrefs sharedPrefs].visualStyle == KZIslandVisualStyleNeonGlow) {
-        [self.liquidGlassView applyPreset:KZGlassPresetNeon accentColor:self.currentNoticeColor];
-    }
 }
 
 - (void)configureVolume:(float)volume muted:(BOOL)muted {

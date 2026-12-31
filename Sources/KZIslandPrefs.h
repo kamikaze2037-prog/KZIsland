@@ -13,13 +13,13 @@ typedef NS_ENUM(NSInteger, KZIslandIdleStyle) {
     KZIslandIdleStyleAutoHide = 4,
 };
 
-typedef NS_ENUM(NSInteger, KZIslandVisualStyle) {
-    KZIslandVisualStyleOLED = 0,          // Đen thuần Apple
-    KZIslandVisualStyleLiquidGlass = 1,   // iOS 26 Liquid Glass tối
-    KZIslandVisualStyleNeonGlow = 2,      // Viền phát sáng theo màu ảnh bìa
-    KZIslandVisualStyleTitanium = 3,      // Viền kim loại Titanium
-    KZIslandVisualStyleMinimal = 4,       // Phẳng tối giản không viền
-    KZIslandVisualStyleLightGlass = 5,    // iOS 26 Liquid Glass sáng
+typedef NS_ENUM(NSInteger, KZIslandNotchShape) {
+    KZIslandShapePill = 0,          // Viên thuốc (Dynamic Island)
+    KZIslandShapeNotch = 1,         // Tai thỏ (iPhone X–14)
+    KZIslandShapeDot = 2,           // Chấm tròn (Punch-Hole)
+    KZIslandShapeDualHole = 3,      // Chấm kép (Pill + Dot)
+    KZIslandShapeWideBar = 4,       // Thanh rộng (Mini Bar)
+    KZIslandShapeWaterdrop = 5,     // Giọt nước (Waterdrop)
 };
 
 typedef NS_ENUM(NSInteger, KZIslandCameraColor) {
@@ -50,8 +50,8 @@ typedef NS_ENUM(NSInteger, KZIslandGestureAction) {
 
 @property (nonatomic, assign, readonly) BOOL enabled;
 
-// Appearance & Styles
-@property (nonatomic, assign, readonly) KZIslandVisualStyle visualStyle;
+// Appearance & Shapes (OLED Black only)
+@property (nonatomic, assign, readonly) KZIslandNotchShape notchShape;
 @property (nonatomic, assign, readonly) KZIslandIdleStyle idleStyle;
 @property (nonatomic, assign, readonly) KZIslandCameraColor cameraDotColor;
 @property (nonatomic, assign, readonly) BOOL mergeCameraWithClock;

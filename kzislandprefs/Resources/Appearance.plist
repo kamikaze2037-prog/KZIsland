@@ -8,21 +8,23 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>Phong cách hiển thị (6 kiểu)</string>
+			<string>Kiểu dáng tai thỏ • OLED Đen thuần (6 kiểu)</string>
+			<key>footerText</key>
+			<string>Tất cả kiểu dáng dùng nền đen thuần OLED sắc nét &amp; tiết kiệm pin. Tai thỏ, Thanh rộng và Giọt nước tự bám sát mép trên màn hình; Chấm tròn và Giọt nước tự bung mượt thành đảo khi có nhạc/thông báo.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSLinkListCell</string>
 			<key>default</key>
-			<integer>1</integer>
+			<integer>0</integer>
 			<key>defaults</key>
 			<string>com.kz.kzisland</string>
 			<key>detail</key>
 			<string>PSListItemsController</string>
 			<key>key</key>
-			<string>visualStyle</string>
+			<string>notchShape</string>
 			<key>label</key>
-			<string>Kiểu giao diện Dynamic Island</string>
+			<string>Hình dáng tai thỏ / Dynamic Island</string>
 			<key>validValues</key>
 			<array>
 				<integer>0</integer>
@@ -34,12 +36,12 @@
 			</array>
 			<key>validTitles</key>
 			<array>
-				<string>OLED Đen thuần (Classic)</string>
-				<string>Liquid Glass tối (iOS 26)</string>
-				<string>Neon Glow (Viền sáng theo nhạc)</string>
-				<string>Titanium (Viền kim loại)</string>
-				<string>Minimal (Tối giản không viền)</string>
-				<string>Liquid Glass sáng (Adaptive)</string>
+				<string>Viên thuốc (Dynamic Island)</string>
+				<string>Tai thỏ (iPhone X–14 bo tai cong)</string>
+				<string>Chấm tròn (Punch-Hole tối giản)</string>
+				<string>Chấm kép (Pill đồng hồ + Dot cam)</string>
+				<string>Thanh rộng (Mini Bar giờ + pin)</string>
+				<string>Giọt nước (Waterdrop sát mép trên)</string>
 			</array>
 			<key>PostNotification</key>
 			<string>com.kz.kzisland/ReloadPrefs</string>

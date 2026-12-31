@@ -14,7 +14,6 @@ KZIsland_FILES = \
 	Sources/KZIslandProgressBar.m \
 	Sources/KZIslandWindow.m \
 	Sources/KZIslandFlashlightView.m \
-	Sources/KZIslandLiquidGlassView.m \
 	Sources/KZIslandPillView.m \
 	Sources/KZIslandController.m
 

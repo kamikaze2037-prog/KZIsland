@@ -5,9 +5,18 @@
 
 #pragma mark - SpringBoard / Private Interfaces (Runtime Guarded)
 
+@interface SBScreenshotManager : NSObject
+- (void)saveScreenshots;
+- (void)saveScreenshotsWithCompletion:(void (^)(void))completion;
+@end
+
 @interface SpringBoard : UIApplication
 - (id)_accessibilityFrontMostApplication;
 - (BOOL)launchApplicationWithIdentifier:(NSString *)identifier suspended:(BOOL)suspended;
+- (SBScreenshotManager *)screenshotManager;
+- (void)_takeScreenshotAndEdit:(BOOL)edit;
+- (void)takeScreenshotAndEdit:(BOOL)edit;
+- (void)takeScreenshot;
 @end
 
 @interface SBApplication : NSObject

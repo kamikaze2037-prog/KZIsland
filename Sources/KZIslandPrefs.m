@@ -8,7 +8,7 @@ NSString *const kKZIslandToggleExpandNotification = @"com.kz.kzisland/ToggleExpa
 @interface KZIslandPrefs ()
 @property (nonatomic, assign) BOOL enabled;
 
-@property (nonatomic, assign) KZIslandVisualStyle visualStyle;
+@property (nonatomic, assign) KZIslandNotchShape notchShape;
 @property (nonatomic, assign) KZIslandIdleStyle idleStyle;
 @property (nonatomic, assign) KZIslandCameraColor cameraDotColor;
 @property (nonatomic, assign) BOOL mergeCameraWithClock;
@@ -115,7 +115,7 @@ static CGFloat KZFloatForKey(NSDictionary *dict, NSString *key, CGFloat fallback
 
     self.enabled = KZBoolForKey(d, @"enabled", YES);
 
-    self.visualStyle = (KZIslandVisualStyle)KZIntForKey(d, @"visualStyle", KZIslandVisualStyleLiquidGlass);
+    self.notchShape = (KZIslandNotchShape)KZIntForKey(d, @"notchShape", KZIslandShapePill);
     self.idleStyle = (KZIslandIdleStyle)KZIntForKey(d, @"idleStyle", KZIslandIdleStyleMiniClock);
     self.cameraDotColor = (KZIslandCameraColor)KZIntForKey(d, @"cameraDotColor", KZIslandCameraColorAppleNavy);
     self.mergeCameraWithClock = KZBoolForKey(d, @"mergeCameraWithClock", NO);

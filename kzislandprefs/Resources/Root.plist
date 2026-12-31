@@ -8,9 +8,9 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>KZIsland v1.5.2 • Clear Glass &amp; Artwork Fix</string>
+			<string>KZIsland v1.6.0 • OLED &amp; 6 Notch Shapes</string>
 			<key>footerText</key>
-			<string>Kính Liquid Glass trong suốt đồng bộ màn hình chính (dùng preset #00000000), đồng bộ giao diện &amp; vuốt đóng cho Đèn pin, lấy bìa nhạc trực tiếp qua MRNowPlayingController không cần mở Control Center.</string>
+			<string>Chế độ OLED Đen thuần sắc nét với 6 kiểu dáng độc đáo (Viên thuốc, Tai thỏ, Chấm tròn, Chấm kép, Thanh rộng, Giọt nước) và sửa lỗi chụp ảnh màn hình trên Quick Action.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -85,7 +85,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>KZIsland v1.5.2 — Clear Liquid Glass, Flashlight Theme Sync &amp; Swipe Dismiss, Live MRNowPlayingController Artwork • bởi KZ.</string>
+			<string>KZIsland v1.6.0 — Pure OLED Black • 6 Notch Shapes • iOS 15 Screenshot Fix • bởi KZ.</string>
 		</dict>
 	</array>
 	<key>title</key>
