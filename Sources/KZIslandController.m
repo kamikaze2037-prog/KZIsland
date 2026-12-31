@@ -231,6 +231,9 @@ static AVSystemController *KZSharedAVSystemController(void) {
 @property (nonatomic, strong) UIPanGestureRecognizer *quickDismissPanGR;
 @property (nonatomic, strong) dispatch_queue_t artworkQueue;
 @property (nonatomic, assign) BOOL artworkFetchInFlight;
+@property (nonatomic, strong) id mrNowPlayingController;
+@property (nonatomic, copy) NSString *lastFetchedArtworkIdentifier;
+@property (nonatomic, assign) NSTimeInterval lastNPControllerPollTime;
 @property (nonatomic, assign) float lastVolume;
 @property (nonatomic, assign) BOOL hasRecordedVolume;
 @property (nonatomic, assign) float lastBrightness;
@@ -503,6 +506,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
 - (void)registerObservers {
     KZLoadMediaRemote();
     if (fn_MRRegister) fn_MRRegister(dispatch_get_main_queue());
+    [self startNowPlayingControllerIfNeeded];
 
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
 
@@ -1019,9 +1023,12 @@ static AVSystemController *KZSharedAVSystemController(void) {
 - (void)handleArtworkDidChange {
     dispatch_async(dispatch_get_main_queue(), ^{
         self.hasRealArtwork = NO;
+        self.artworkFetchInFlight = NO;
         self.artworkRetryCount = 0;
+        self.lastFetchedArtworkIdentifier = nil;
         self.lastCapturedCGImageAddr = 0;
         self.lastCapturedArtworkSize = CGSizeZero;
+        [self pullArtworkFromNowPlayingController];
         [self refreshMediaInfoWithArtwork:YES];
     });
 }
@@ -1116,9 +1123,12 @@ static AVSystemController *KZSharedAVSystemController(void) {
         if (trackChanged) {
             self.lastArtworkTrackKey = trackKey;
             self.hasRealArtwork = NO;
+            self.artworkFetchInFlight = NO;
             self.artworkRetryCount = 0;
+            self.lastFetchedArtworkIdentifier = nil;
             self.lastCapturedCGImageAddr = 0;
             self.lastCapturedArtworkSize = CGSizeZero;
+            [self pullArtworkFromNowPlayingController];
         }
         if (newTitle.length > 0) self.mediaTitle = newTitle;
         if (newArtist.length > 0) self.mediaArtist = newArtist;
@@ -1188,17 +1198,326 @@ static AVSystemController *KZSharedAVSystemController(void) {
     }
 }
 
+#pragma mark - Live MRNowPlayingController (Direct 3rd-Party Artwork — No Control Center Needed!)
+
+static id KZSafeKVC(id obj, NSString *key) {
+    if (!obj || !key.length) return nil;
+    @try {
+        return [obj valueForKey:key];
+    } @catch (__unused NSException *e) {
+        return nil;
+    }
+}
+
+static void KZSafeSetKVC(id obj, NSString *key, id value) {
+    if (!obj || !key.length) return;
+    @try {
+        [obj setValue:value forKey:key];
+    } @catch (__unused NSException *e) {}
+}
+
+- (void)startNowPlayingControllerIfNeeded {
+    if (self.mrNowPlayingController) return;
+    @try {
+        NSBundle *mrBundle = [NSBundle bundleWithPath:@"/System/Library/PrivateFrameworks/MediaRemote.framework"];
+        [mrBundle loadAndReturnError:nil];
+
+        Class ctrlCls = NSClassFromString(@"MRNowPlayingController");
+        Class configCls = NSClassFromString(@"MRNowPlayingControllerConfiguration");
+        Class destCls = NSClassFromString(@"MRDestination");
+        Class reqCls = NSClassFromString(@"MRPlaybackQueueRequest");
+        if (!ctrlCls) return;
+
+        id config = nil;
+        SEL localRouteSel = sel_registerName("localRouteController");
+        if ([ctrlCls respondsToSelector:localRouteSel]) {
+            id localCtrl = ((id (*)(id, SEL))objc_msgSend)(ctrlCls, localRouteSel);
+            id baseCfg = KZSafeKVC(localCtrl, @"configuration");
+            if (baseCfg && [baseCfg respondsToSelector:@selector(copy)]) {
+                config = [baseCfg copy];
+            } else {
+                config = baseCfg;
+            }
+        }
+
+        if (!config && configCls && destCls) {
+            id dest = nil;
+            SEL localDestSel = sel_registerName("localDestination");
+            SEL userDestSel = sel_registerName("userSelectedDestination");
+            if ([destCls respondsToSelector:localDestSel]) {
+                dest = ((id (*)(id, SEL))objc_msgSend)(destCls, localDestSel);
+            } else if ([destCls respondsToSelector:userDestSel]) {
+                dest = ((id (*)(id, SEL))objc_msgSend)(destCls, userDestSel);
+            }
+            if (dest) {
+                id allocCfg = [configCls alloc];
+                SEL initDestSel = sel_registerName("initWithDestination:");
+                if ([allocCfg respondsToSelector:initDestSel]) {
+                    config = ((id (*)(id, SEL, id))objc_msgSend)(allocCfg, initDestSel, dest);
+                }
+            }
+        }
+
+        if (!config) return;
+
+        // Configure persistent playback queue subscription with real 600x600 artwork requests!
+        KZSafeSetKVC(config, @"singleShot", @NO);
+        KZSafeSetKVC(config, @"requestPlaybackState", @YES);
+        KZSafeSetKVC(config, @"requestPlaybackQueue", @YES);
+        KZSafeSetKVC(config, @"requestClientProperties", @YES);
+
+        if (reqCls) {
+            id request = nil;
+            SEL defReqSel = sel_registerName("defaultPlaybackQueueRequest");
+            if ([reqCls respondsToSelector:defReqSel]) {
+                request = ((id (*)(id, SEL))objc_msgSend)(reqCls, defReqSel);
+            }
+            if (!request) {
+                request = [[reqCls alloc] init];
+            }
+            if (request) {
+                KZSafeSetKVC(request, @"location", @0);
+                KZSafeSetKVC(request, @"length", @1);
+                KZSafeSetKVC(request, @"includeMetadata", @YES);
+                KZSafeSetKVC(request, @"includeInfo", @YES);
+                KZSafeSetKVC(request, @"includeLanguageOptions", @NO);
+                KZSafeSetKVC(request, @"includeLyrics", @NO);
+                KZSafeSetKVC(request, @"artworkWidth", @600);
+                KZSafeSetKVC(request, @"artworkHeight", @600);
+                KZSafeSetKVC(request, @"cachingPolicy", @2);
+                KZSafeSetKVC(config, @"playbackQueueRequest", request);
+            }
+        }
+
+        SEL initCfgSel = sel_registerName("initWithConfiguration:");
+        id allocCtrl = [ctrlCls alloc];
+        id controller = nil;
+        if ([allocCtrl respondsToSelector:initCfgSel]) {
+            controller = ((id (*)(id, SEL, id))objc_msgSend)(allocCtrl, initCfgSel, config);
+        }
+        if (!controller) return;
+
+        SEL setDelegateSel = sel_registerName("setDelegate:");
+        if ([controller respondsToSelector:setDelegateSel]) {
+            ((void (*)(id, SEL, id))objc_msgSend)(controller, setDelegateSel, self);
+        }
+
+        self.mrNowPlayingController = controller;
+
+        SEL beginSel = sel_registerName("beginLoadingUpdates");
+        if ([controller respondsToSelector:beginSel]) {
+            ((void (*)(id, SEL))objc_msgSend)(controller, beginSel);
+        }
+
+        [self pullArtworkFromNowPlayingController];
+    } @catch (__unused NSException *e) {}
+}
+
+- (void)pullArtworkFromNowPlayingController {
+    if (!self.mrNowPlayingController) {
+        [self startNowPlayingControllerIfNeeded];
+    }
+    id controller = self.mrNowPlayingController;
+    if (!controller) return;
+
+    @try {
+        id cachedResponse = KZSafeKVC(controller, @"response");
+        if (cachedResponse) {
+            [self processNowPlayingResponse:cachedResponse];
+        }
+
+        // Throttle active performRequestWithCompletion: calls to avoid spamming mediaremoted
+        NSTimeInterval now = CACurrentMediaTime();
+        if (!self.hasRealArtwork && (now - self.lastNPControllerPollTime) > 0.35) {
+            self.lastNPControllerPollTime = now;
+            SEL performSel = sel_registerName("performRequestWithCompletion:");
+            if ([controller respondsToSelector:performSel]) {
+                __weak typeof(self) weakSelf = self;
+                void (^done)(id, NSError *) = ^(id response, NSError *error) {
+                    __strong typeof(weakSelf) self = weakSelf;
+                    if (!self || !response) return;
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        [self processNowPlayingResponse:response];
+                    });
+                };
+                ((void (*)(id, SEL, id))objc_msgSend)(controller, performSel, done);
+            }
+        }
+    } @catch (__unused NSException *e) {}
+}
+
+- (void)processNowPlayingResponse:(id)response {
+    if (!response) return;
+    @try {
+        id queue = KZSafeKVC(response, @"playbackQueue");
+        NSArray *items = KZSafeKVC(queue, @"contentItems");
+        if ([items isKindOfClass:[NSArray class]] && items.count > 0) {
+            NSInteger location = [KZSafeKVC(queue, @"location") integerValue];
+            id current = (location >= 0 && location < (NSInteger)items.count)
+                ? items[(NSUInteger)location]
+                : items.firstObject;
+            [self extractArtworkAndMetadataFromContentItem:current];
+        }
+    } @catch (__unused NSException *e) {}
+}
+
+- (UIImage *)extractImageFromArtworkObject:(id)artwork {
+    if (!artwork) return nil;
+    @try {
+        NSData *data = nil;
+        id rawData = KZSafeKVC(artwork, @"imageData");
+        if ([rawData isKindOfClass:[NSData class]]) {
+            data = (NSData *)rawData;
+        }
+        if ((!data || data.length < 64) && [artwork respondsToSelector:sel_registerName("copyImageData")]) {
+            id copied = ((id (*)(id, SEL))objc_msgSend)(artwork, sel_registerName("copyImageData"));
+            if ([copied isKindOfClass:[NSData class]]) {
+                data = (NSData *)copied;
+            }
+        }
+        if (data && data.length > 64) {
+            UIImage *img = [UIImage imageWithData:data];
+            if (img && img.size.width >= 20.0 && img.size.height >= 20.0) return img;
+        }
+        id directImg = KZSafeKVC(artwork, @"artworkImage");
+        if ([directImg isKindOfClass:[UIImage class]]) {
+            UIImage *img = (UIImage *)directImg;
+            if (img.size.width >= 20.0 && img.size.height >= 20.0) return img;
+        }
+    } @catch (__unused NSException *e) {}
+    return nil;
+}
+
+- (void)extractArtworkAndMetadataFromContentItem:(id)item {
+    if (!item) return;
+    @try {
+        id metadata = KZSafeKVC(item, @"metadata");
+        NSString *itemTitle = KZSafeKVC(metadata, @"title");
+        NSString *itemArtist = KZSafeKVC(metadata, @"trackArtistName") ?: KZSafeKVC(metadata, @"albumArtistName");
+        NSString *artId = KZSafeKVC(metadata, @"artworkIdentifier");
+
+        if (![itemTitle isKindOfClass:[NSString class]]) itemTitle = nil;
+        if (![itemArtist isKindOfClass:[NSString class]]) itemArtist = nil;
+        if (![artId isKindOfClass:[NSString class]]) artId = nil;
+
+        UIImage *img = [self extractImageFromArtworkObject:KZSafeKVC(item, @"artwork")];
+        if (!img && metadata) {
+            id metaArt = KZSafeKVC(metadata, @"artworkData");
+            if ([metaArt isKindOfClass:[NSData class]] && ((NSData *)metaArt).length > 64) {
+                UIImage *decoded = [UIImage imageWithData:(NSData *)metaArt];
+                if (decoded && decoded.size.width >= 20.0 && decoded.size.height >= 20.0) img = decoded;
+            }
+        }
+        if (!img && metadata) {
+            NSDictionary *extra = KZSafeKVC(metadata, @"nowPlayingInfo");
+            if ([extra isKindOfClass:[NSDictionary class]]) {
+                img = KZExtractArtworkFromInfo(extra);
+            }
+        }
+
+        // Sync title/artist if we caught a richer item from MRNowPlayingController
+        BOOL trackChanged = NO;
+        if (itemTitle.length > 0) {
+            NSString *candidateKey = [NSString stringWithFormat:@"%@|%@",
+                                      itemTitle,
+                                      itemArtist.length > 0 ? itemArtist : (self.mediaArtist ?: @"")];
+            if (!self.lastArtworkTrackKey || ![self.mediaTitle isEqualToString:itemTitle]) {
+                trackChanged = (self.mediaTitle.length > 0 && ![self.mediaTitle isEqualToString:itemTitle]);
+                self.mediaTitle = itemTitle;
+                if (itemArtist.length > 0) self.mediaArtist = itemArtist;
+                self.lastArtworkTrackKey = candidateKey;
+                self.hasMedia = YES;
+            } else if (itemArtist.length > 0 && self.mediaArtist.length == 0) {
+                self.mediaArtist = itemArtist;
+                self.lastArtworkTrackKey = candidateKey;
+            }
+        }
+
+        if (!img) return;
+
+        // Avoid redundant UI churn if the exact same artworkIdentifier & image are already shown
+        if (!trackChanged && self.hasRealArtwork && artId.length > 0 && [artId isEqualToString:self.lastFetchedArtworkIdentifier]) {
+            return;
+        }
+
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.mediaArtwork = img;
+            self.hasRealArtwork = YES;
+            if (artId.length > 0) self.lastFetchedArtworkIdentifier = artId;
+            self.lastCapturedCGImageAddr = (uintptr_t)img.CGImage;
+            self.lastCapturedArtworkSize = img.size;
+            self.hasMedia = (self.mediaTitle.length > 0 || self.mediaArtist.length > 0 || self.hasRealArtwork);
+            [self.pillView updateMediaTitle:self.mediaTitle
+                                     artist:self.mediaArtist
+                                    artwork:self.mediaArtwork
+                                  isPlaying:self.isPlaying
+                                    elapsed:[self currentEstimatedElapsed]
+                                   duration:self.mediaDuration
+                                  routeName:self.currentAudioRouteName];
+        });
+    } @catch (__unused NSException *e) {}
+}
+
+- (void)controller:(id)controller didLoadResponse:(id)response {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self processNowPlayingResponse:response];
+    });
+}
+
+- (void)controller:(id)controller didUpdateResponse:(id)response {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self processNowPlayingResponse:response];
+    });
+}
+
+- (void)controller:(id)controller playbackQueueDidChangeFrom:(id)fromQueue to:(id)toQueue {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSArray *items = KZSafeKVC(toQueue, @"contentItems");
+        if ([items isKindOfClass:[NSArray class]] && items.count > 0) {
+            NSInteger location = [KZSafeKVC(toQueue, @"location") integerValue];
+            id current = (location >= 0 && location < (NSInteger)items.count)
+                ? items[(NSUInteger)location]
+                : items.firstObject;
+            [self extractArtworkAndMetadataFromContentItem:current];
+        }
+    });
+}
+
+- (void)controller:(id)controller didLoadArtworkForContentItems:(NSArray *)contentItems {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (![contentItems isKindOfClass:[NSArray class]]) return;
+        for (id item in contentItems) {
+            [self extractArtworkAndMetadataFromContentItem:item];
+            if (self.hasRealArtwork) break;
+        }
+    });
+}
+
+- (void)controller:(id)controller contentItemsDidUpdate:(NSArray *)contentItems {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (![contentItems isKindOfClass:[NSArray class]]) return;
+        for (id item in contentItems) {
+            [self extractArtworkAndMetadataFromContentItem:item];
+        }
+    });
+}
+
 - (void)fetchArtworkViaMediaRemoteForTrackKey:(NSString *)expectedKey {
+    // Primary pipeline: live MRNowPlayingController (requests artwork directly from app!)
+    [self pullArtworkFromNowPlayingController];
+
+    // Secondary backup pipeline: MRMediaRemoteGetNowPlayingArtwork
     KZLoadMediaRemote();
     if (!fn_MRGetArtwork || self.artworkFetchInFlight || self.hasRealArtwork) return;
 
     self.artworkFetchInFlight = YES;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (self.artworkFetchInFlight) self.artworkFetchInFlight = NO;
     });
     CFTypeRef origin = fn_MRGetLocalOrigin ? fn_MRGetLocalOrigin() : NULL;
     dispatch_queue_t q = self.artworkQueue ?: dispatch_get_main_queue();
     NSString *keyCopy = [expectedKey copy];
+    NSString *expectedTitle = [self.mediaTitle copy];
     __weak typeof(self) weakSelf = self;
 
     @try {
@@ -1206,28 +1525,22 @@ static AVSystemController *KZSharedAVSystemController(void) {
             __strong typeof(weakSelf) self = weakSelf;
             if (!self) return;
 
-            UIImage *img = nil;
-            @try {
-                NSData *data = nil;
-                if ([artwork isKindOfClass:[NSData class]]) {
-                    data = (NSData *)artwork;
-                } else if (artwork && [artwork respondsToSelector:@selector(copyImageData)]) {
-                    data = [(MRNowPlayingArtwork *)artwork copyImageData];
+            UIImage *img = [self extractImageFromArtworkObject:artwork];
+            if (!img && [artwork isKindOfClass:[NSData class]] && ((NSData *)artwork).length > 64) {
+                UIImage *decoded = [UIImage imageWithData:(NSData *)artwork];
+                if (decoded && decoded.size.width >= 20.0 && decoded.size.height >= 20.0) {
+                    img = decoded;
                 }
-                if ([data isKindOfClass:[NSData class]] && data.length > 64) {
-                    UIImage *decoded = [UIImage imageWithData:data];
-                    if (decoded && decoded.size.width >= 20.0 && decoded.size.height >= 20.0) {
-                        img = decoded;
-                    }
-                }
-            } @catch (__unused NSException *e) {}
+            }
 
             dispatch_async(dispatch_get_main_queue(), ^{
                 self.artworkFetchInFlight = NO;
                 if (!img) return;
-                if (keyCopy.length > 0 && ![keyCopy isEqualToString:(self.lastArtworkTrackKey ?: @"")]) {
-                    return;
-                }
+                // Only reject if the song title genuinely changed (avoids dropping valid artwork when artist fills in 50ms later!)
+                BOOL titleMatches = (expectedTitle.length == 0 || [expectedTitle isEqualToString:(self.mediaTitle ?: @"")]);
+                BOOL keyMatches = (keyCopy.length == 0 || [keyCopy isEqualToString:(self.lastArtworkTrackKey ?: @"")]);
+                if (!titleMatches && !keyMatches) return;
+
                 self.mediaArtwork = img;
                 self.hasRealArtwork = YES;
                 self.lastCapturedCGImageAddr = (uintptr_t)img.CGImage;
@@ -2178,6 +2491,14 @@ static AVSystemController *KZSharedAVSystemController(void) {
     } else {
         [self setHardwareFlashlightBrightness:0.55f level:2];
         [self.pillView configureFlashlightLevel:self.flashlightLevel animated:YES];
+    }
+}
+
+- (void)islandPillDidRequestDismissFlashlight {
+    if (self.overlayCardMode == KZIslandModeFlashlightCard) {
+        [self triggerHapticLight];
+        self.overlayCardMode = KZIslandModeIdle;
+        [self updatePresentationAnimated:YES];
     }
 }
 

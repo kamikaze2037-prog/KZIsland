@@ -4,6 +4,7 @@
 - (void)flashlightViewDidChangeBrightness:(float)brightness level:(NSUInteger)level;
 - (void)flashlightViewDidTogglePower;
 - (void)flashlightViewDidRequestPowerOff;
+- (void)flashlightViewDidRequestDismiss;
 @end
 
 @interface KZIslandFlashlightView : UIView
@@ -14,5 +15,6 @@
 
 - (void)updateWithLevel:(NSUInteger)level animated:(BOOL)animated;
 - (void)updateWithBrightness:(float)brightness animated:(BOOL)animated;
+- (void)applyLightStyle:(BOOL)light primaryColor:(UIColor *)primary secondaryColor:(UIColor *)secondary accentColor:(UIColor *)accent;
 
 @end

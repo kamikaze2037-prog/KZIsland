@@ -29,9 +29,10 @@ static NSString *KZAvailableLiquidAssFilterType(BOOL compactBubble) {
     }
     if (!hasLiquidAssRuntime) return nil;
 
+    // Prefer crystal-clear #00000000 presets (matches Home Screen Dock/Folders; avoids pillhud's #00000066 dark tint!)
     NSArray<NSString *> *candidates = compactBubble
-        ? @[@"dylv.liquidglass.quickaction", @"dylv.liquidglass.pillhud", @"dylv.liquidglass.tabbar", @"dylv.liquidglass.refraction"]
-        : @[@"dylv.liquidglass.pillhud", @"dylv.liquidglass.tabbar", @"dylv.liquidglass.banner", @"dylv.liquidglass.refraction"];
+        ? @[@"dylv.liquidglass.quickaction", @"dylv.liquidglass.searchpill", @"dylv.liquidglass.notification", @"dylv.liquidglass.refraction"]
+        : @[@"dylv.liquidglass.searchpill", @"dylv.liquidglass.notification", @"dylv.liquidglass.openfolder", @"dylv.liquidglass.dock", @"dylv.liquidglass.refraction"];
     for (NSString *type in candidates) {
         id f = KZCreateCAFilter(type);
         if (f) {
@@ -284,16 +285,16 @@ static NSArray *KZBuildGlassFilters(CGFloat blurRadius, CGFloat saturation, CGFl
 
         switch (preset) {
             case KZGlassPresetDarkLiquid:
-                self.tintView.backgroundColor = [UIColor colorWithRed:0.04 green:0.06 blue:0.10 alpha:0.16];
+                self.tintView.backgroundColor = [UIColor clearColor];
                 break;
             case KZGlassPresetLightLiquid:
-                self.tintView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.14];
+                self.tintView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.08];
                 break;
             case KZGlassPresetTitanium:
-                self.tintView.backgroundColor = [UIColor colorWithRed:0.08 green:0.09 blue:0.12 alpha:0.30];
+                self.tintView.backgroundColor = [UIColor colorWithRed:0.10 green:0.12 blue:0.15 alpha:0.16];
                 break;
             case KZGlassPresetNeon:
-                self.tintView.backgroundColor = [UIColor colorWithWhite:0.02 alpha:0.18];
+                self.tintView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.04];
                 self.outerRimMaskLayer.lineWidth = self.compactBubble ? 1.2 : 1.7;
                 self.outerRimGradientLayer.colors = @[
                     (id)[_accentColor colorWithAlphaComponent:0.95].CGColor,
@@ -305,7 +306,7 @@ static NSArray *KZBuildGlassFilters(CGFloat blurRadius, CGFloat saturation, CGFl
                 break;
             case KZGlassPresetMinimal:
             default:
-                self.tintView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.05];
+                self.tintView.backgroundColor = [UIColor clearColor];
                 break;
         }
         [self setNeedsLayout];
@@ -315,8 +316,8 @@ static NSArray *KZBuildGlassFilters(CGFloat blurRadius, CGFloat saturation, CGFl
     // Tier 2: Standalone crystal-clear CABackdropLayer + CAFilter + curved bezel magnification fallback
     self.usingLiquidAssShader = NO;
 
-    CGFloat coreBlur = 3.4, coreSat = 2.05, coreContrast = 1.07, coreBri = -0.04;
-    CGFloat lensBlur = 1.1, lensSat = 2.45, lensBri = 0.08;
+    CGFloat coreBlur = 2.6, coreSat = 1.90, coreContrast = 1.03, coreBri = 0.02;
+    CGFloat lensBlur = 1.0, lensSat = 2.25, lensBri = 0.08;
     BOOL useEdgeLens = NO;
 
     self.topSheenLayer.hidden = YES;
@@ -327,22 +328,22 @@ static NSArray *KZBuildGlassFilters(CGFloat blurRadius, CGFloat saturation, CGFl
 
     switch (preset) {
         case KZGlassPresetDarkLiquid:
-            coreBlur = 3.4; coreSat = 2.05; coreContrast = 1.07; coreBri = -0.04;
-            lensBlur = 1.0; lensSat = 2.45; lensBri = 0.09;
+            coreBlur = 2.6; coreSat = 1.90; coreContrast = 1.03; coreBri = 0.02;
+            lensBlur = 0.9; lensSat = 2.25; lensBri = 0.08;
             useEdgeLens = YES;
-            self.tintView.backgroundColor = [UIColor colorWithRed:0.03 green:0.05 blue:0.09 alpha:0.13];
+            self.tintView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.03];
             self.bodyDepthGradient.hidden = NO;
             self.bodyDepthGradient.colors = @[
-                (id)[UIColor colorWithWhite:1.0 alpha:0.12].CGColor,
+                (id)[UIColor colorWithWhite:1.0 alpha:0.10].CGColor,
                 (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor,
-                (id)[UIColor colorWithWhite:0.0 alpha:0.10].CGColor
+                (id)[UIColor colorWithWhite:1.0 alpha:0.03].CGColor
             ];
-            self.bodyDepthGradient.locations = @[@0.0, @0.44, @1.0];
+            self.bodyDepthGradient.locations = @[@0.0, @0.48, @1.0];
 
             self.topSheenLayer.hidden = NO;
             self.topSheenLayer.colors = @[
-                (id)[UIColor colorWithWhite:1.0 alpha:0.32].CGColor,
-                (id)[UIColor colorWithRed:0.80 green:0.93 blue:1.0 alpha:0.09].CGColor,
+                (id)[UIColor colorWithWhite:1.0 alpha:0.28].CGColor,
+                (id)[UIColor colorWithRed:0.84 green:0.94 blue:1.0 alpha:0.08].CGColor,
                 (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor
             ];
             self.topSheenLayer.locations = @[@0.0, @0.24, @0.58];
@@ -350,44 +351,44 @@ static NSArray *KZBuildGlassFilters(CGFloat blurRadius, CGFloat saturation, CGFl
             self.bottomBounceLayer.hidden = NO;
             self.bottomBounceLayer.colors = @[
                 (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor,
-                (id)[UIColor colorWithRed:0.86 green:0.93 blue:1.0 alpha:0.17].CGColor
+                (id)[UIColor colorWithRed:0.88 green:0.94 blue:1.0 alpha:0.15].CGColor
             ];
 
             self.innerCausticLayer.hidden = NO;
-            self.innerCausticLayer.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.20].CGColor;
+            self.innerCausticLayer.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.22].CGColor;
 
             self.outerRimGradientLayer.hidden = NO;
-            self.outerRimMaskLayer.lineWidth = self.compactBubble ? 1.15 : 1.45;
+            self.outerRimMaskLayer.lineWidth = self.compactBubble ? 1.15 : 1.4;
             self.outerRimGradientLayer.colors = @[
-                (id)[UIColor colorWithWhite:1.0 alpha:0.98].CGColor,
-                (id)[UIColor colorWithRed:0.68 green:0.90 blue:1.0 alpha:0.56].CGColor,
-                (id)[UIColor colorWithWhite:1.0 alpha:0.07].CGColor,
-                (id)[UIColor colorWithRed:0.86 green:0.84 blue:1.0 alpha:0.30].CGColor,
-                (id)[UIColor colorWithRed:0.92 green:0.97 blue:1.0 alpha:0.74].CGColor
+                (id)[UIColor colorWithWhite:1.0 alpha:0.96].CGColor,
+                (id)[UIColor colorWithRed:0.74 green:0.92 blue:1.0 alpha:0.52].CGColor,
+                (id)[UIColor colorWithWhite:1.0 alpha:0.08].CGColor,
+                (id)[UIColor colorWithRed:0.88 green:0.86 blue:1.0 alpha:0.26].CGColor,
+                (id)[UIColor colorWithRed:0.94 green:0.98 blue:1.0 alpha:0.72].CGColor
             ];
             self.outerRimGradientLayer.locations = @[@0.0, @0.20, @0.50, @0.78, @1.0];
             if (self.fallbackBlurView) {
-                self.fallbackBlurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
+                self.fallbackBlurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial];
             }
             break;
 
         case KZGlassPresetLightLiquid:
-            coreBlur = 4.5; coreSat = 2.00; coreContrast = 1.05; coreBri = 0.13;
-            lensBlur = 1.2; lensSat = 2.38; lensBri = 0.20;
+            coreBlur = 4.2; coreSat = 1.95; coreContrast = 1.04; coreBri = 0.12;
+            lensBlur = 1.1; lensSat = 2.30; lensBri = 0.18;
             useEdgeLens = YES;
-            self.tintView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.12];
+            self.tintView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.08];
             self.bodyDepthGradient.hidden = NO;
             self.bodyDepthGradient.colors = @[
-                (id)[UIColor colorWithWhite:1.0 alpha:0.26].CGColor,
+                (id)[UIColor colorWithWhite:1.0 alpha:0.22].CGColor,
                 (id)[UIColor colorWithWhite:1.0 alpha:0.02].CGColor,
-                (id)[UIColor colorWithWhite:1.0 alpha:0.14].CGColor
+                (id)[UIColor colorWithWhite:1.0 alpha:0.12].CGColor
             ];
             self.bodyDepthGradient.locations = @[@0.0, @0.46, @1.0];
 
             self.topSheenLayer.hidden = NO;
             self.topSheenLayer.colors = @[
-                (id)[UIColor colorWithWhite:1.0 alpha:0.50].CGColor,
-                (id)[UIColor colorWithWhite:1.0 alpha:0.12].CGColor,
+                (id)[UIColor colorWithWhite:1.0 alpha:0.46].CGColor,
+                (id)[UIColor colorWithWhite:1.0 alpha:0.10].CGColor,
                 (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor
             ];
             self.topSheenLayer.locations = @[@0.0, @0.28, @0.62];
@@ -395,20 +396,20 @@ static NSArray *KZBuildGlassFilters(CGFloat blurRadius, CGFloat saturation, CGFl
             self.bottomBounceLayer.hidden = NO;
             self.bottomBounceLayer.colors = @[
                 (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor,
-                (id)[UIColor colorWithWhite:1.0 alpha:0.28].CGColor
+                (id)[UIColor colorWithWhite:1.0 alpha:0.24].CGColor
             ];
 
             self.innerCausticLayer.hidden = NO;
-            self.innerCausticLayer.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.42].CGColor;
+            self.innerCausticLayer.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.38].CGColor;
 
             self.outerRimGradientLayer.hidden = NO;
-            self.outerRimMaskLayer.lineWidth = self.compactBubble ? 1.2 : 1.55;
+            self.outerRimMaskLayer.lineWidth = self.compactBubble ? 1.2 : 1.5;
             self.outerRimGradientLayer.colors = @[
                 (id)[UIColor colorWithWhite:1.0 alpha:1.0].CGColor,
-                (id)[UIColor colorWithRed:0.84 green:0.96 blue:1.0 alpha:0.68].CGColor,
+                (id)[UIColor colorWithRed:0.84 green:0.96 blue:1.0 alpha:0.65].CGColor,
                 (id)[UIColor colorWithWhite:1.0 alpha:0.15].CGColor,
-                (id)[UIColor colorWithRed:0.94 green:0.88 blue:1.0 alpha:0.46].CGColor,
-                (id)[UIColor colorWithWhite:1.0 alpha:0.94].CGColor
+                (id)[UIColor colorWithRed:0.94 green:0.88 blue:1.0 alpha:0.44].CGColor,
+                (id)[UIColor colorWithWhite:1.0 alpha:0.92].CGColor
             ];
             self.outerRimGradientLayer.locations = @[@0.0, @0.22, @0.50, @0.78, @1.0];
             if (self.fallbackBlurView) {
@@ -417,17 +418,17 @@ static NSArray *KZBuildGlassFilters(CGFloat blurRadius, CGFloat saturation, CGFl
             break;
 
         case KZGlassPresetTitanium:
-            coreBlur = 8.0; coreSat = 1.40; coreContrast = 1.08; coreBri = -0.07;
-            lensBlur = 1.8; lensSat = 1.65; lensBri = 0.04;
+            coreBlur = 7.0; coreSat = 1.40; coreContrast = 1.06; coreBri = -0.02;
+            lensBlur = 1.6; lensSat = 1.65; lensBri = 0.05;
             useEdgeLens = YES;
-            self.tintView.backgroundColor = [UIColor colorWithRed:0.07 green:0.08 blue:0.11 alpha:0.28];
+            self.tintView.backgroundColor = [UIColor colorWithRed:0.09 green:0.10 blue:0.13 alpha:0.18];
             self.topSheenLayer.hidden = NO;
             self.topSheenLayer.colors = @[
                 (id)[UIColor colorWithRed:0.90 green:0.93 blue:0.97 alpha:0.22].CGColor,
                 (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor
             ];
             self.outerRimGradientLayer.hidden = NO;
-            self.outerRimMaskLayer.lineWidth = self.compactBubble ? 1.15 : 1.5;
+            self.outerRimMaskLayer.lineWidth = self.compactBubble ? 1.15 : 1.45;
             self.outerRimGradientLayer.colors = @[
                 (id)[UIColor colorWithRed:0.92 green:0.95 blue:0.98 alpha:0.88].CGColor,
                 (id)[UIColor colorWithRed:0.46 green:0.50 blue:0.56 alpha:0.34].CGColor,
@@ -441,22 +442,22 @@ static NSArray *KZBuildGlassFilters(CGFloat blurRadius, CGFloat saturation, CGFl
             break;
 
         case KZGlassPresetNeon: {
-            coreBlur = 4.4; coreSat = 1.92; coreContrast = 1.06; coreBri = -0.05;
-            lensBlur = 1.2; lensSat = 2.35; lensBri = 0.07;
+            coreBlur = 3.6; coreSat = 1.88; coreContrast = 1.04; coreBri = 0.0;
+            lensBlur = 1.1; lensSat = 2.25; lensBri = 0.07;
             useEdgeLens = YES;
-            self.tintView.backgroundColor = [UIColor colorWithWhite:0.02 alpha:0.22];
+            self.tintView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.06];
             self.topSheenLayer.hidden = NO;
             self.topSheenLayer.colors = @[
-                (id)[UIColor colorWithWhite:1.0 alpha:0.22].CGColor,
+                (id)[UIColor colorWithWhite:1.0 alpha:0.20].CGColor,
                 (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor
             ];
             self.bottomBounceLayer.hidden = NO;
             self.bottomBounceLayer.colors = @[
                 (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor,
-                (id)[_accentColor colorWithAlphaComponent:0.20].CGColor
+                (id)[_accentColor colorWithAlphaComponent:0.18].CGColor
             ];
             self.outerRimGradientLayer.hidden = NO;
-            self.outerRimMaskLayer.lineWidth = self.compactBubble ? 1.25 : 1.75;
+            self.outerRimMaskLayer.lineWidth = self.compactBubble ? 1.25 : 1.7;
             self.outerRimGradientLayer.colors = @[
                 (id)[_accentColor colorWithAlphaComponent:0.96].CGColor,
                 (id)[UIColor colorWithWhite:1.0 alpha:0.42].CGColor,
@@ -465,17 +466,17 @@ static NSArray *KZBuildGlassFilters(CGFloat blurRadius, CGFloat saturation, CGFl
             ];
             self.outerRimGradientLayer.locations = @[@0.0, @0.35, @0.65, @1.0];
             if (self.fallbackBlurView) {
-                self.fallbackBlurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
+                self.fallbackBlurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial];
             }
             break;
         }
 
         case KZGlassPresetMinimal:
-            coreBlur = 2.8; coreSat = 1.75; coreContrast = 1.03; coreBri = -0.01;
+            coreBlur = 2.2; coreSat = 1.65; coreContrast = 1.02; coreBri = 0.01;
             useEdgeLens = NO;
-            self.tintView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.07];
+            self.tintView.backgroundColor = [UIColor clearColor];
             if (self.fallbackBlurView) {
-                self.fallbackBlurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
+                self.fallbackBlurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial];
             }
             break;
 

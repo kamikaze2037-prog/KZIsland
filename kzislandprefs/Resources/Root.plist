@@ -8,9 +8,9 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>KZIsland v1.5.1 • LiquidAss Shader Support</string>
+			<string>KZIsland v1.5.2 • Clear Glass &amp; Artwork Fix</string>
 			<key>footerText</key>
-			<string>Tự động tích hợp shader khúc xạ Metal thật của tweak LiquidAss (nếu máy có cài LiquidAss) qua dylv.liquidglass.pillhud / quickaction, kèm chế độ kính quang học độc lập nét hơn.</string>
+			<string>Kính Liquid Glass trong suốt đồng bộ màn hình chính (dùng preset #00000000), đồng bộ giao diện &amp; vuốt đóng cho Đèn pin, lấy bìa nhạc trực tiếp qua MRNowPlayingController không cần mở Control Center.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -85,7 +85,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>KZIsland v1.5.1 — Auto LiquidAssBackboardd Metal Shader Bridge + Enhanced Optical Fallback • bởi KZ.</string>
+			<string>KZIsland v1.5.2 — Clear Liquid Glass, Flashlight Theme Sync &amp; Swipe Dismiss, Live MRNowPlayingController Artwork • bởi KZ.</string>
 		</dict>
 	</array>
 	<key>title</key>

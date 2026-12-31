@@ -613,11 +613,11 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightSemibold];
     for (NSUInteger i = 0; i < icons.count; i++) {
         UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
-        btn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.11];
+        btn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.08];
         btn.layer.cornerRadius = 16.0;
         btn.layer.cornerCurve = kCACornerCurveContinuous;
         btn.layer.borderWidth = 0.75;
-        btn.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.18].CGColor;
+        btn.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.22].CGColor;
         btn.clipsToBounds = YES;
         btn.adjustsImageWhenHighlighted = NO;
         btn.tag = (NSInteger)i;
@@ -683,27 +683,16 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 - (void)applyVisualStyle {
     KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
     KZIslandVisualStyle style = p.visualStyle;
-    BOOL isFlashlight = (self.currentMode == KZIslandModeFlashlightCard);
-    BOOL light = (!isFlashlight && style == KZIslandVisualStyleLightGlass);
+    BOOL light = (style == KZIslandVisualStyleLightGlass);
     self.isLightStyle = light;
 
     self.primaryTextColor = light ? [UIColor colorWithWhite:0.08 alpha:1.0] : [UIColor whiteColor];
-    self.secondaryTextColor = light ? [UIColor colorWithWhite:0.25 alpha:0.9] : [UIColor colorWithWhite:0.74 alpha:1.0];
+    self.secondaryTextColor = light ? [UIColor colorWithWhite:0.25 alpha:0.9] : [UIColor colorWithWhite:0.78 alpha:1.0];
 
     self.layer.borderWidth = 0.0;
     self.layer.borderColor = [UIColor clearColor].CGColor;
     self.idleClockLabel.layer.shadowOpacity = 0.0;
     self.expandedTitleLabel.layer.shadowOpacity = 0.0;
-
-    if (isFlashlight) {
-        [self.liquidGlassView applyPreset:KZGlassPresetHidden accentColor:self.accentColor];
-        self.solidBackgroundView.hidden = NO;
-        self.solidBackgroundView.backgroundColor = [UIColor blackColor];
-        self.solidBackgroundView.alpha = 1.0;
-        self.layer.borderWidth = 0.9;
-        self.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.22].CGColor;
-        return;
-    }
 
     switch (style) {
         case KZIslandVisualStyleOLED:
@@ -721,13 +710,13 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
             self.solidBackgroundView.hidden = YES;
             [self.liquidGlassView applyPreset:KZGlassPresetDarkLiquid accentColor:self.accentColor];
             self.idleClockLabel.layer.shadowColor = [UIColor blackColor].CGColor;
-            self.idleClockLabel.layer.shadowOpacity = 0.45;
-            self.idleClockLabel.layer.shadowRadius = 2.2;
-            self.idleClockLabel.layer.shadowOffset = CGSizeMake(0, 0.8);
+            self.idleClockLabel.layer.shadowOpacity = 0.28;
+            self.idleClockLabel.layer.shadowRadius = 1.6;
+            self.idleClockLabel.layer.shadowOffset = CGSizeMake(0, 0.6);
             self.expandedTitleLabel.layer.shadowColor = [UIColor blackColor].CGColor;
-            self.expandedTitleLabel.layer.shadowOpacity = 0.38;
-            self.expandedTitleLabel.layer.shadowRadius = 2.0;
-            self.expandedTitleLabel.layer.shadowOffset = CGSizeMake(0, 0.8);
+            self.expandedTitleLabel.layer.shadowOpacity = 0.26;
+            self.expandedTitleLabel.layer.shadowRadius = 1.6;
+            self.expandedTitleLabel.layer.shadowOffset = CGSizeMake(0, 0.6);
             break;
 
         case KZIslandVisualStyleNeonGlow: {
@@ -785,6 +774,10 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.brightnessProgressView.trackTintColor = trackCol;
     self.timerProgressBar.trackTintColor = trackCol;
 
+    [self.flashlightView applyLightStyle:light
+                            primaryColor:self.primaryTextColor
+                          secondaryColor:self.secondaryTextColor
+                             accentColor:self.accentColor];
     [self refreshQuickActionAppearance];
 }
 
@@ -1236,8 +1229,8 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     if (self.quickButtons.count < 5 || self.quickIconViews.count < 5) return;
 
     BOOL light = self.isLightStyle;
-    UIColor *inactiveBg = light ? [UIColor colorWithWhite:0.0 alpha:0.07] : [UIColor colorWithWhite:1.0 alpha:0.11];
-    UIColor *inactiveBorder = light ? [UIColor colorWithWhite:0.0 alpha:0.11] : [UIColor colorWithWhite:1.0 alpha:0.18];
+    UIColor *inactiveBg = light ? [UIColor colorWithWhite:0.0 alpha:0.06] : [UIColor colorWithWhite:1.0 alpha:0.08];
+    UIColor *inactiveBorder = light ? [UIColor colorWithWhite:0.0 alpha:0.12] : [UIColor colorWithWhite:1.0 alpha:0.22];
     UIColor *inactiveTint = light ? [UIColor colorWithWhite:0.10 alpha:0.95] : [UIColor whiteColor];
 
     UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightSemibold];
@@ -1381,6 +1374,9 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 }
 - (void)flashlightViewDidRequestPowerOff {
     if ([self.delegate respondsToSelector:@selector(islandPillDidRequestFlashlightOff)]) [self.delegate islandPillDidRequestFlashlightOff];
+}
+- (void)flashlightViewDidRequestDismiss {
+    if ([self.delegate respondsToSelector:@selector(islandPillDidRequestDismissFlashlight)]) [self.delegate islandPillDidRequestDismissFlashlight];
 }
 - (void)handleTimerPresetTap:(UIButton *)sender {
     if ([self.delegate respondsToSelector:@selector(islandPillDidStartQuickTimerSeconds:)]) [self.delegate islandPillDidStartQuickTimerSeconds:(NSTimeInterval)sender.tag];
