@@ -3,6 +3,7 @@
 #import "KZIslandAudioVisualizer.h"
 #import "KZIslandFlashlightView.h"
 #import "KZIslandProgressBar.h"
+#import "KZIslandLiquidGlassView.h"
 
 static UIFont *KZRoundedClockFont(CGFloat size, UIFontWeight weight) {
     UIFont *base = [UIFont systemFontOfSize:size weight:weight];
@@ -54,13 +55,8 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 
 @property (nonatomic, assign) KZIslandMode currentMode;
 
-@property (nonatomic, strong) UIVisualEffectView *blurView;
+@property (nonatomic, strong) KZIslandLiquidGlassView *liquidGlassView;
 @property (nonatomic, strong) UIView *solidBackgroundView;
-@property (nonatomic, strong) CAGradientLayer *liquidSheenLayer;
-@property (nonatomic, strong) CAGradientLayer *bottomBounceLayer;
-@property (nonatomic, strong) CAGradientLayer *rimGradientLayer;
-@property (nonatomic, strong) CAShapeLayer *rimMaskLayer;
-@property (nonatomic, strong) CAShapeLayer *innerRimLayer;
 @property (nonatomic, strong) UIView *contentContainer;
 
 // Idle
@@ -194,55 +190,13 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 }
 
 - (void)setupBackgrounds {
-    UIBlurEffect *blur = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
-    self.blurView = [[UIVisualEffectView alloc] initWithEffect:blur];
-    self.blurView.userInteractionEnabled = NO;
-    [self addSubview:self.blurView];
+    self.liquidGlassView = [[KZIslandLiquidGlassView alloc] initWithFrame:self.bounds];
+    [self addSubview:self.liquidGlassView];
 
     self.solidBackgroundView = [[UIView alloc] init];
     self.solidBackgroundView.backgroundColor = [UIColor blackColor];
     self.solidBackgroundView.userInteractionEnabled = NO;
     [self addSubview:self.solidBackgroundView];
-
-    // Top optical meniscus sheen (Liquid Glass specular catchlight)
-    self.liquidSheenLayer = [CAGradientLayer layer];
-    self.liquidSheenLayer.startPoint = CGPointMake(0.2, 0.0);
-    self.liquidSheenLayer.endPoint = CGPointMake(0.6, 1.0);
-    self.liquidSheenLayer.colors = @[
-        (id)[UIColor colorWithWhite:1.0 alpha:0.26].CGColor,
-        (id)[UIColor colorWithWhite:1.0 alpha:0.06].CGColor,
-        (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor
-    ];
-    self.liquidSheenLayer.locations = @[@0.0, @0.28, @0.65];
-    [self.layer addSublayer:self.liquidSheenLayer];
-
-    // Subtle bottom internal refraction bounce
-    self.bottomBounceLayer = [CAGradientLayer layer];
-    self.bottomBounceLayer.startPoint = CGPointMake(0.5, 0.6);
-    self.bottomBounceLayer.endPoint = CGPointMake(0.85, 1.0);
-    self.bottomBounceLayer.colors = @[
-        (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor,
-        (id)[UIColor colorWithWhite:1.0 alpha:0.10].CGColor
-    ];
-    [self.layer addSublayer:self.bottomBounceLayer];
-
-    // Inner hairline concave ring for optical lens depth
-    self.innerRimLayer = [CAShapeLayer layer];
-    self.innerRimLayer.fillColor = [UIColor clearColor].CGColor;
-    self.innerRimLayer.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.10].CGColor;
-    self.innerRimLayer.lineWidth = 0.6;
-    [self.layer addSublayer:self.innerRimLayer];
-
-    // Directional iOS 26 Navigation-Bar Rim Light (gradient masked to crisp pill stroke)
-    self.rimGradientLayer = [CAGradientLayer layer];
-    self.rimGradientLayer.startPoint = CGPointMake(0.0, 0.0);
-    self.rimGradientLayer.endPoint = CGPointMake(1.0, 1.0);
-    self.rimMaskLayer = [CAShapeLayer layer];
-    self.rimMaskLayer.fillColor = [UIColor clearColor].CGColor;
-    self.rimMaskLayer.strokeColor = [UIColor whiteColor].CGColor;
-    self.rimMaskLayer.lineWidth = 1.4;
-    self.rimGradientLayer.mask = self.rimMaskLayer;
-    [self.layer addSublayer:self.rimGradientLayer];
 
     self.contentContainer = [[UIView alloc] init];
     self.contentContainer.backgroundColor = [UIColor clearColor];
@@ -736,33 +690,24 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.primaryTextColor = light ? [UIColor colorWithWhite:0.08 alpha:1.0] : [UIColor whiteColor];
     self.secondaryTextColor = light ? [UIColor colorWithWhite:0.25 alpha:0.9] : [UIColor colorWithWhite:0.74 alpha:1.0];
 
-    self.liquidSheenLayer.hidden = YES;
-    self.bottomBounceLayer.hidden = YES;
-    self.rimGradientLayer.hidden = YES;
-    self.innerRimLayer.hidden = YES;
     self.layer.borderWidth = 0.0;
+    self.layer.borderColor = [UIColor clearColor].CGColor;
     self.idleClockLabel.layer.shadowOpacity = 0.0;
     self.expandedTitleLabel.layer.shadowOpacity = 0.0;
 
     if (isFlashlight) {
-        self.blurView.hidden = YES;
+        [self.liquidGlassView applyPreset:KZGlassPresetHidden accentColor:self.accentColor];
         self.solidBackgroundView.hidden = NO;
         self.solidBackgroundView.backgroundColor = [UIColor blackColor];
         self.solidBackgroundView.alpha = 1.0;
-        self.rimGradientLayer.hidden = NO;
-        self.rimMaskLayer.lineWidth = 1.0;
-        self.rimGradientLayer.colors = @[
-            (id)[UIColor colorWithWhite:1.0 alpha:0.36].CGColor,
-            (id)[UIColor colorWithWhite:1.0 alpha:0.06].CGColor,
-            (id)[UIColor colorWithWhite:1.0 alpha:0.18].CGColor
-        ];
-        self.rimGradientLayer.locations = @[@0.0, @0.5, @1.0];
+        self.layer.borderWidth = 0.9;
+        self.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.22].CGColor;
         return;
     }
 
     switch (style) {
         case KZIslandVisualStyleOLED:
-            self.blurView.hidden = YES;
+            [self.liquidGlassView applyPreset:KZGlassPresetHidden accentColor:self.accentColor];
             self.solidBackgroundView.hidden = NO;
             self.solidBackgroundView.backgroundColor = [UIColor blackColor];
             self.solidBackgroundView.alpha = p.backgroundAlpha;
@@ -773,109 +718,38 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
             break;
 
         case KZIslandVisualStyleLiquidGlass:
-            // True see-through iOS 26 dark Liquid Glass + directional nav-bar rim light!
-            self.blurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
-            self.blurView.hidden = NO;
-            self.blurView.alpha = 1.0;
-            self.solidBackgroundView.hidden = NO;
-            self.solidBackgroundView.backgroundColor = [UIColor colorWithRed:0.04 green:0.05 blue:0.08 alpha:0.16];
-            self.solidBackgroundView.alpha = 1.0;
-            self.liquidSheenLayer.hidden = NO;
-            self.bottomBounceLayer.hidden = NO;
-            self.innerRimLayer.hidden = NO;
-            self.innerRimLayer.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.12].CGColor;
-            self.rimGradientLayer.hidden = NO;
-            self.rimMaskLayer.lineWidth = 1.45;
-            self.rimGradientLayer.colors = @[
-                (id)[UIColor colorWithWhite:1.0 alpha:0.86].CGColor,
-                (id)[UIColor colorWithRed:0.84 green:0.93 blue:1.0 alpha:0.36].CGColor,
-                (id)[UIColor colorWithWhite:1.0 alpha:0.06].CGColor,
-                (id)[UIColor colorWithWhite:1.0 alpha:0.18].CGColor,
-                (id)[UIColor colorWithRed:0.88 green:0.94 blue:1.0 alpha:0.56].CGColor
-            ];
-            self.rimGradientLayer.locations = @[@0.0, @0.22, @0.50, @0.78, @1.0];
+            self.solidBackgroundView.hidden = YES;
+            [self.liquidGlassView applyPreset:KZGlassPresetDarkLiquid accentColor:self.accentColor];
             self.idleClockLabel.layer.shadowColor = [UIColor blackColor].CGColor;
-            self.idleClockLabel.layer.shadowOpacity = 0.42;
-            self.idleClockLabel.layer.shadowRadius = 2.0;
+            self.idleClockLabel.layer.shadowOpacity = 0.45;
+            self.idleClockLabel.layer.shadowRadius = 2.2;
             self.idleClockLabel.layer.shadowOffset = CGSizeMake(0, 0.8);
             self.expandedTitleLabel.layer.shadowColor = [UIColor blackColor].CGColor;
-            self.expandedTitleLabel.layer.shadowOpacity = 0.35;
-            self.expandedTitleLabel.layer.shadowRadius = 1.8;
+            self.expandedTitleLabel.layer.shadowOpacity = 0.38;
+            self.expandedTitleLabel.layer.shadowRadius = 2.0;
             self.expandedTitleLabel.layer.shadowOffset = CGSizeMake(0, 0.8);
             break;
 
         case KZIslandVisualStyleNeonGlow: {
-            self.blurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
-            self.blurView.hidden = NO;
-            self.blurView.alpha = 1.0;
-            self.solidBackgroundView.hidden = NO;
-            self.solidBackgroundView.backgroundColor = [UIColor colorWithWhite:0.02 alpha:0.28];
-            self.solidBackgroundView.alpha = 1.0;
             UIColor *glow = (self.currentMode == KZIslandModeNotice) ? self.currentNoticeColor : self.accentColor;
-            self.liquidSheenLayer.hidden = NO;
-            self.bottomBounceLayer.hidden = NO;
-            self.rimGradientLayer.hidden = NO;
-            self.rimMaskLayer.lineWidth = 1.8;
-            self.rimGradientLayer.colors = @[
-                (id)[glow colorWithAlphaComponent:0.95].CGColor,
-                (id)[UIColor colorWithWhite:1.0 alpha:0.35].CGColor,
-                (id)[glow colorWithAlphaComponent:0.45].CGColor,
-                (id)[glow colorWithAlphaComponent:0.92].CGColor
-            ];
-            self.rimGradientLayer.locations = @[@0.0, @0.35, @0.65, @1.0];
+            self.solidBackgroundView.hidden = YES;
+            [self.liquidGlassView applyPreset:KZGlassPresetNeon accentColor:glow];
             break;
         }
 
         case KZIslandVisualStyleTitanium:
-            self.blurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark];
-            self.blurView.hidden = NO;
-            self.blurView.alpha = 1.0;
-            self.solidBackgroundView.hidden = NO;
-            self.solidBackgroundView.backgroundColor = [UIColor colorWithRed:0.07 green:0.08 blue:0.11 alpha:0.32];
-            self.solidBackgroundView.alpha = 1.0;
-            self.liquidSheenLayer.hidden = NO;
-            self.rimGradientLayer.hidden = NO;
-            self.rimMaskLayer.lineWidth = 1.5;
-            self.rimGradientLayer.colors = @[
-                (id)[UIColor colorWithRed:0.90 green:0.93 blue:0.96 alpha:0.82].CGColor,
-                (id)[UIColor colorWithRed:0.42 green:0.46 blue:0.52 alpha:0.34].CGColor,
-                (id)[UIColor colorWithRed:0.24 green:0.26 blue:0.30 alpha:0.18].CGColor,
-                (id)[UIColor colorWithRed:0.78 green:0.82 blue:0.88 alpha:0.68].CGColor
-            ];
-            self.rimGradientLayer.locations = @[@0.0, @0.32, @0.62, @1.0];
+            self.solidBackgroundView.hidden = YES;
+            [self.liquidGlassView applyPreset:KZGlassPresetTitanium accentColor:self.accentColor];
             break;
 
         case KZIslandVisualStyleMinimal:
-            self.blurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
-            self.blurView.hidden = NO;
-            self.blurView.alpha = 1.0;
-            self.solidBackgroundView.hidden = NO;
-            self.solidBackgroundView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.10];
-            self.solidBackgroundView.alpha = 1.0;
+            self.solidBackgroundView.hidden = YES;
+            [self.liquidGlassView applyPreset:KZGlassPresetMinimal accentColor:self.accentColor];
             break;
 
         case KZIslandVisualStyleLightGlass:
-            // True see-through iOS 26 light Liquid Glass + bright specular rim!
-            self.blurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialLight];
-            self.blurView.hidden = NO;
-            self.blurView.alpha = 1.0;
-            self.solidBackgroundView.hidden = NO;
-            self.solidBackgroundView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.12];
-            self.solidBackgroundView.alpha = 1.0;
-            self.liquidSheenLayer.hidden = NO;
-            self.bottomBounceLayer.hidden = NO;
-            self.innerRimLayer.hidden = NO;
-            self.innerRimLayer.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.28].CGColor;
-            self.rimGradientLayer.hidden = NO;
-            self.rimMaskLayer.lineWidth = 1.5;
-            self.rimGradientLayer.colors = @[
-                (id)[UIColor colorWithWhite:1.0 alpha:0.98].CGColor,
-                (id)[UIColor colorWithWhite:1.0 alpha:0.42].CGColor,
-                (id)[UIColor colorWithWhite:1.0 alpha:0.12].CGColor,
-                (id)[UIColor colorWithWhite:1.0 alpha:0.30].CGColor,
-                (id)[UIColor colorWithWhite:1.0 alpha:0.84].CGColor
-            ];
-            self.rimGradientLayer.locations = @[@0.0, @0.24, @0.50, @0.78, @1.0];
+            self.solidBackgroundView.hidden = YES;
+            [self.liquidGlassView applyPreset:KZGlassPresetLightLiquid accentColor:self.accentColor];
             break;
     }
 
@@ -1018,64 +892,20 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     CGFloat w = CGRectGetWidth(bounds);
     CGFloat h = CGRectGetHeight(bounds);
 
-    self.blurView.frame = bounds;
-    self.solidBackgroundView.frame = bounds;
-    self.contentContainer.frame = bounds;
-
     [self updateCornerRadiusForCurrentMode];
     CGFloat cr = self.layer.cornerRadius;
-    UIBezierPath *outerRim = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, 0.65, 0.65)
-                                                        cornerRadius:MAX(0, cr - 0.65)];
-    UIBezierPath *innerRim = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, 1.8, 1.8)
-                                                        cornerRadius:MAX(0, cr - 1.8)];
 
     CAAnimation *boundsAnim = [self.layer animationForKey:@"bounds.size"]
                            ?: [self.layer animationForKey:@"bounds"]
                            ?: [self.layer animationForKey:@"frame"];
-    NSArray<CALayer *> *glassLayers = @[
-        self.liquidSheenLayer, self.bottomBounceLayer,
-        self.rimGradientLayer, self.rimMaskLayer, self.innerRimLayer
-    ];
-
-    if ([boundsAnim isKindOfClass:[CABasicAnimation class]] && w > 1.0 && h > 1.0) {
-        CGPoint center = CGPointMake(w * 0.5, h * 0.5);
-        for (CALayer *gl in glassLayers) {
-            CABasicAnimation *bAnim = (CABasicAnimation *)[boundsAnim copy];
-            bAnim.keyPath = @"bounds";
-            bAnim.fromValue = [NSValue valueWithCGRect:gl.bounds];
-            bAnim.toValue = [NSValue valueWithCGRect:bounds];
-            [gl addAnimation:bAnim forKey:@"bounds"];
-
-            CABasicAnimation *pAnim = (CABasicAnimation *)[boundsAnim copy];
-            pAnim.keyPath = @"position";
-            pAnim.fromValue = [NSValue valueWithCGPoint:gl.position];
-            pAnim.toValue = [NSValue valueWithCGPoint:center];
-            [gl addAnimation:pAnim forKey:@"position"];
-        }
-        if (self.rimMaskLayer.path) {
-            CABasicAnimation *outerPathAnim = (CABasicAnimation *)[boundsAnim copy];
-            outerPathAnim.keyPath = @"path";
-            outerPathAnim.fromValue = (__bridge id)self.rimMaskLayer.path;
-            outerPathAnim.toValue = (__bridge id)outerRim.CGPath;
-            [self.rimMaskLayer addAnimation:outerPathAnim forKey:@"path"];
-        }
-        if (self.innerRimLayer.path) {
-            CABasicAnimation *innerPathAnim = (CABasicAnimation *)[boundsAnim copy];
-            innerPathAnim.keyPath = @"path";
-            innerPathAnim.fromValue = (__bridge id)self.innerRimLayer.path;
-            innerPathAnim.toValue = (__bridge id)innerRim.CGPath;
-            [self.innerRimLayer addAnimation:innerPathAnim forKey:@"path"];
-        }
+    self.liquidGlassView.cornerRadius = cr;
+    self.liquidGlassView.frame = bounds;
+    if (boundsAnim) {
+        [self.liquidGlassView syncWithContainerAnimation:boundsAnim];
     }
-
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    for (CALayer *gl in glassLayers) {
-        gl.frame = bounds;
-    }
-    self.rimMaskLayer.path = outerRim.CGPath;
-    self.innerRimLayer.path = innerRim.CGPath;
-    [CATransaction commit];
+    [self.liquidGlassView layoutIfNeeded];
+    self.solidBackgroundView.frame = bounds;
+    self.contentContainer.frame = bounds;
 
     // Idle: merged camera dot on right side OR clean centered clock when detached
     self.idleView.frame = bounds;
@@ -1318,12 +1148,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.expandedVisualizer.hidden = !visEnabled;
 
     if (p.visualStyle == KZIslandVisualStyleNeonGlow && self.currentMode != KZIslandModeFlashlightCard) {
-        self.rimGradientLayer.colors = @[
-            (id)[self.accentColor colorWithAlphaComponent:0.95].CGColor,
-            (id)[UIColor colorWithWhite:1.0 alpha:0.35].CGColor,
-            (id)[self.accentColor colorWithAlphaComponent:0.45].CGColor,
-            (id)[self.accentColor colorWithAlphaComponent:0.92].CGColor
-        ];
+        [self.liquidGlassView applyPreset:KZGlassPresetNeon accentColor:self.accentColor];
     }
 
     [self updatePlayingStateOnly:isPlaying];
@@ -1350,12 +1175,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.noticeSubtitleLabel.text = subtitle ?: @"";
     self.noticeSubtitleLabel.textColor = self.currentNoticeColor;
     if ([KZIslandPrefs sharedPrefs].visualStyle == KZIslandVisualStyleNeonGlow) {
-        self.rimGradientLayer.colors = @[
-            (id)[self.currentNoticeColor colorWithAlphaComponent:0.95].CGColor,
-            (id)[UIColor colorWithWhite:1.0 alpha:0.35].CGColor,
-            (id)[self.currentNoticeColor colorWithAlphaComponent:0.45].CGColor,
-            (id)[self.currentNoticeColor colorWithAlphaComponent:0.92].CGColor
-        ];
+        [self.liquidGlassView applyPreset:KZGlassPresetNeon accentColor:self.currentNoticeColor];
     }
 }
 

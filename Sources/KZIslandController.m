@@ -3,6 +3,7 @@
 #import "KZIslandPrefs.h"
 #import "KZIslandWindow.h"
 #import "KZIslandPillView.h"
+#import "KZIslandLiquidGlassView.h"
 #import <dlfcn.h>
 #import <objc/message.h>
 #import <AudioToolbox/AudioToolbox.h>
@@ -161,7 +162,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
 
 // Standalone Virtual Camera Bubble floating right beside the clock pill in Idle mode
 @property (nonatomic, strong) UIView *cameraBubbleView;
-@property (nonatomic, strong) UIVisualEffectView *cameraBlurView;
+@property (nonatomic, strong) KZIslandLiquidGlassView *cameraGlassView;
 @property (nonatomic, strong) UIView *cameraTintView;
 @property (nonatomic, strong) UIView *cameraLensView;
 @property (nonatomic, strong) UIView *cameraGlintView;
@@ -339,9 +340,9 @@ static AVSystemController *KZSharedAVSystemController(void) {
     self.cameraBubbleView.layer.cornerCurve = kCACornerCurveContinuous;
     self.cameraBubbleView.userInteractionEnabled = NO;
 
-    self.cameraBlurView = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
-    self.cameraBlurView.userInteractionEnabled = NO;
-    [self.cameraBubbleView addSubview:self.cameraBlurView];
+    self.cameraGlassView = [[KZIslandLiquidGlassView alloc] initWithFrame:self.cameraBubbleView.bounds];
+    self.cameraGlassView.compactBubble = YES;
+    [self.cameraBubbleView addSubview:self.cameraGlassView];
 
     self.cameraTintView = [[UIView alloc] init];
     self.cameraTintView.userInteractionEnabled = NO;
@@ -665,7 +666,8 @@ static AVSystemController *KZSharedAVSystemController(void) {
 
     switch (style) {
         case KZIslandVisualStyleOLED:
-            self.cameraBlurView.hidden = YES;
+            [self.cameraGlassView applyPreset:KZGlassPresetHidden accentColor:nil];
+            self.cameraTintView.hidden = NO;
             self.cameraTintView.backgroundColor = [UIColor blackColor];
             self.cameraTintView.alpha = p.backgroundAlpha;
             if (p.showSubtleBorder) {
@@ -674,47 +676,24 @@ static AVSystemController *KZSharedAVSystemController(void) {
             }
             break;
         case KZIslandVisualStyleLiquidGlass:
-            self.cameraBlurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
-            self.cameraBlurView.hidden = NO;
-            self.cameraBlurView.alpha = 1.0;
-            self.cameraTintView.backgroundColor = [UIColor colorWithRed:0.04 green:0.05 blue:0.08 alpha:0.16];
-            self.cameraTintView.alpha = 1.0;
-            self.cameraBubbleView.layer.borderWidth = 1.1;
-            self.cameraBubbleView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.42].CGColor;
+            self.cameraTintView.hidden = YES;
+            [self.cameraGlassView applyPreset:KZGlassPresetDarkLiquid accentColor:nil];
             break;
         case KZIslandVisualStyleLightGlass:
-            self.cameraBlurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialLight];
-            self.cameraBlurView.hidden = NO;
-            self.cameraBlurView.alpha = 1.0;
-            self.cameraTintView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.14];
-            self.cameraTintView.alpha = 1.0;
-            self.cameraBubbleView.layer.borderWidth = 1.2;
-            self.cameraBubbleView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.78].CGColor;
+            self.cameraTintView.hidden = YES;
+            [self.cameraGlassView applyPreset:KZGlassPresetLightLiquid accentColor:nil];
             break;
         case KZIslandVisualStyleTitanium:
-            self.cameraBlurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark];
-            self.cameraBlurView.hidden = NO;
-            self.cameraBlurView.alpha = 1.0;
-            self.cameraTintView.backgroundColor = [UIColor colorWithRed:0.07 green:0.08 blue:0.11 alpha:0.32];
-            self.cameraTintView.alpha = 1.0;
-            self.cameraBubbleView.layer.borderWidth = 1.1;
-            self.cameraBubbleView.layer.borderColor = [UIColor colorWithRed:0.82 green:0.86 blue:0.92 alpha:0.55].CGColor;
+            self.cameraTintView.hidden = YES;
+            [self.cameraGlassView applyPreset:KZGlassPresetTitanium accentColor:nil];
             break;
         case KZIslandVisualStyleNeonGlow:
-            self.cameraBlurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
-            self.cameraBlurView.hidden = NO;
-            self.cameraBlurView.alpha = 1.0;
-            self.cameraTintView.backgroundColor = [UIColor colorWithWhite:0.02 alpha:0.28];
-            self.cameraTintView.alpha = 1.0;
-            self.cameraBubbleView.layer.borderWidth = 1.1;
-            self.cameraBubbleView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.38].CGColor;
+            self.cameraTintView.hidden = YES;
+            [self.cameraGlassView applyPreset:KZGlassPresetNeon accentColor:[UIColor colorWithRed:0.35 green:0.78 blue:1.0 alpha:1.0]];
             break;
         case KZIslandVisualStyleMinimal:
-            self.cameraBlurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
-            self.cameraBlurView.hidden = NO;
-            self.cameraBlurView.alpha = 1.0;
-            self.cameraTintView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.10];
-            self.cameraTintView.alpha = 1.0;
+            self.cameraTintView.hidden = YES;
+            [self.cameraGlassView applyPreset:KZGlassPresetMinimal accentColor:nil];
             break;
     }
 
@@ -765,7 +744,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
     self.cameraGlintView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:glintAlpha];
 
     if (style == KZIslandVisualStyleNeonGlow && p.cameraDotColor != KZIslandCameraColorBlack && p.cameraDotColor != KZIslandCameraColorAppleNavy) {
-        self.cameraBubbleView.layer.borderColor = [fill colorWithAlphaComponent:0.85].CGColor;
+        [self.cameraGlassView applyPreset:KZGlassPresetNeon accentColor:fill];
     }
 
     BOOL dualCam = (p.idleStyle == KZIslandIdleStyleDualCamera);
@@ -789,7 +768,9 @@ static AVSystemController *KZSharedAVSystemController(void) {
     CGRect targetCam = CGRectMake(camX, camY, camW, d);
     self.cameraBubbleView.frame = targetCam;
     self.cameraBubbleView.layer.cornerRadius = d * 0.5;
-    self.cameraBlurView.frame = self.cameraBubbleView.bounds;
+    self.cameraGlassView.cornerRadius = d * 0.5;
+    self.cameraGlassView.frame = self.cameraBubbleView.bounds;
+    [self.cameraGlassView layoutIfNeeded];
     self.cameraTintView.frame = self.cameraBubbleView.bounds;
 
     BOOL dualCam = ([KZIslandPrefs sharedPrefs].idleStyle == KZIslandIdleStyleDualCamera);

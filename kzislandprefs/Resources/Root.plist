@@ -8,9 +8,9 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>KZIsland v1.4.5 • iOS 26 Edition</string>
+			<string>KZIsland v1.5.0 • Optical Liquid Glass</string>
 			<key>footerText</key>
-			<string>Thêm tuỳ chọn Gộp camera ảo vào viên đồng hồ (hoặc giữ tách riêng cạnh đồng hồ) cùng đầy đủ 7 màu chấm camera ảo.</string>
+			<string>Nâng cấp bộ máy kính quang học thật (CABackdropLayer + CAFilter): độ nhoè trong suốt sắc nét kiểu iOS 26, viền thấu kính khúc xạ/phóng đại nhẹ mép kính &amp; rim light lăng kính.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -85,7 +85,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>KZIsland v1.4.5 — Toggle Merged / Detached Virtual Camera Dot &amp; 7 Lens Colors • bởi KZ.</string>
+			<string>KZIsland v1.5.0 — Real CABackdropLayer Optical Liquid Glass + Curved Bezel Lensing • bởi KZ.</string>
 		</dict>
 	</array>
 	<key>title</key>
