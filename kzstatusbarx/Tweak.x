@@ -2,6 +2,7 @@
 #import <Foundation/Foundation.h>
 #import <CoreFoundation/CoreFoundation.h>
 #import <objc/runtime.h>
+#import <dlfcn.h>
 
 static NSString *const kKZPrefsDomain = @"com.kz.kzisland";
 
@@ -39,7 +40,9 @@ static Class KZSBTargetSplitClass(void) {
         NSArray<NSString *> *candidates = @[
             @"_UIStatusBarVisualProvider_Split58",
             @"_UIStatusBarVisualProvider_Split54",
+            @"_UIStatusBarVisualProvider_Split1125",
             @"_UIStatusBarVisualProvider_Split61",
+            @"_UIStatusBarVisualProvider_Split1170",
             @"_UIStatusBarVisualProvider_Split108"
         ];
         for (NSString *name in candidates) {
@@ -53,15 +56,92 @@ static Class KZSBTargetSplitClass(void) {
     return cached;
 }
 
+static BOOL KZSBIsPhoneScreen(UIScreen *screen) {
+    if (!screen) return YES;
+    if ([screen respondsToSelector:@selector(traitCollection)]) {
+        UIUserInterfaceIdiom idiom = screen.traitCollection.userInterfaceIdiom;
+        if (idiom != UIUserInterfaceIdiomUnspecified && idiom != UIUserInterfaceIdiomPhone) {
+            return NO;
+        }
+    }
+    return YES;
+}
+
+static BOOL KZSBShouldReplaceProviderClass(Class cls) {
+    if (!cls) return YES;
+    const char *name = class_getName(cls);
+    if (!name) return YES;
+    NSString *s = [NSString stringWithUTF8String:name];
+    if ([s containsString:@"CarPlay"] || [s containsString:@"Pad"]) return NO;
+    if ([s containsString:@"Split"]) return NO;
+    return YES;
+}
+
+@interface _UIStatusBar : UIView
+- (Class)_visualProviderClass;
+- (void)_setVisualProviderClass:(Class)cls;
+- (UIScreen *)_effectiveTargetScreen;
+@end
+
 @interface SBIconListGridLayoutConfiguration : NSObject
 - (NSUInteger)numberOfPortraitRows;
 @end
 
-#pragma mark - iPhone X Split Status Bar (System-wide)
+#pragma mark - iPhone X Split Status Bar Selection (iOS 15.8.8 Real Entry Points!)
 
-%group StatusBarX
+%group StatusBarXCore
+
+%hook _UIStatusBar
+
+- (Class)_visualProviderClass {
+    UIScreen *screen = [self respondsToSelector:@selector(_effectiveTargetScreen)] ? [self _effectiveTargetScreen] : nil;
+    Class orig = %orig;
+    if (KZSBIsPhoneScreen(screen) && KZSBShouldReplaceProviderClass(orig)) {
+        Class target = KZSBTargetSplitClass();
+        if (target) return target;
+    }
+    return orig;
+}
+
+- (void)_setVisualProviderClass:(Class)cls {
+    UIScreen *screen = [self respondsToSelector:@selector(_effectiveTargetScreen)] ? [self _effectiveTargetScreen] : nil;
+    if (KZSBIsPhoneScreen(screen) && KZSBShouldReplaceProviderClass(cls)) {
+        Class target = KZSBTargetSplitClass();
+        if (target) {
+            %orig(target);
+            return;
+        }
+    }
+    %orig(cls);
+}
+
+- (void)_prepareVisualProviderIfNeeded {
+    UIScreen *screen = [self respondsToSelector:@selector(_effectiveTargetScreen)] ? [self _effectiveTargetScreen] : nil;
+    if (KZSBIsPhoneScreen(screen)) {
+        Class target = KZSBTargetSplitClass();
+        Class current = [self respondsToSelector:@selector(_visualProviderClass)] ? [self _visualProviderClass] : Nil;
+        if (target && KZSBShouldReplaceProviderClass(current) && [self respondsToSelector:@selector(_setVisualProviderClass:)]) {
+            [self _setVisualProviderClass:target];
+        }
+    }
+    %orig;
+}
+
+%end
+
+%end
+
+%group HookVPiOS
 
 %hook _UIStatusBarVisualProvider_iOS
+
++ (Class)visualProviderSubclassForScreen:(UIScreen *)screen visualProviderInfo:(id)info {
+    if (KZSBIsPhoneScreen(screen)) {
+        Class target = KZSBTargetSplitClass();
+        if (target) return target;
+    }
+    return %orig;
+}
 
 + (Class)class {
     Class target = KZSBTargetSplitClass();
@@ -72,72 +152,91 @@ static Class KZSBTargetSplitClass(void) {
 
 %end
 
-#pragma mark - Compact Calibration for iPhone 7 (375pt width, 20pt status bar)
+%group HookVPPhone
 
-%group CalibrateSplit58
+%hook _UIStatusBarVisualProvider_Phone
 
-%hook _UIStatusBarVisualProvider_Split58
-
-+ (double)height {
-    return 20.0;
-}
-
-+ (CGSize)notchSize {
-    CGSize orig = %orig;
-    CGFloat w = (orig.width > 170.0) ? 168.0 : orig.width;
-    return CGSizeMake(w, 18.0);
-}
-
-+ (CGSize)pillSize {
-    return CGSizeMake(48.0, 18.0);
++ (Class)visualProviderSubclassForScreen:(UIScreen *)screen visualProviderInfo:(id)info {
+    if (KZSBIsPhoneScreen(screen)) {
+        Class target = KZSBTargetSplitClass();
+        if (target) return target;
+    }
+    return %orig;
 }
 
 %end
 
+%end
+
+%group HookVPSplit
+
+%hook _UIStatusBarVisualProvider_Split
+
++ (Class)visualProviderSubclassForScreen:(UIScreen *)screen visualProviderInfo:(id)info {
+    if (KZSBIsPhoneScreen(screen)) {
+        Class target = KZSBTargetSplitClass();
+        if (target) return target;
+    }
+    return %orig;
+}
+
+%end
+
+%end
+
+#pragma mark - Compact Calibration for iPhone 7 (375pt width, 20pt status bar)
+
+static CGSize KZSBCalibrateNotchSize(CGSize orig) {
+    CGFloat w = (orig.width > 170.0 || orig.width < 100.0) ? 168.0 : orig.width;
+    return CGSizeMake(w, 18.0);
+}
+
+%group CalibrateSplit58
+%hook _UIStatusBarVisualProvider_Split58
++ (double)height { return 20.0; }
++ (CGSize)notchSize { return KZSBCalibrateNotchSize(%orig); }
++ (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
+%end
 %end
 
 %group CalibrateSplit54
-
 %hook _UIStatusBarVisualProvider_Split54
-
-+ (double)height {
-    return 20.0;
-}
-
-+ (CGSize)notchSize {
-    CGSize orig = %orig;
-    CGFloat w = (orig.width > 170.0) ? 168.0 : orig.width;
-    return CGSizeMake(w, 18.0);
-}
-
-+ (CGSize)pillSize {
-    return CGSizeMake(48.0, 18.0);
-}
-
++ (double)height { return 20.0; }
++ (CGSize)notchSize { return KZSBCalibrateNotchSize(%orig); }
++ (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
+%end
 %end
 
+%group CalibrateSplit1125
+%hook _UIStatusBarVisualProvider_Split1125
++ (double)height { return 20.0; }
++ (CGSize)notchSize { return KZSBCalibrateNotchSize(%orig); }
++ (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
+%end
 %end
 
 %group CalibrateSplit61
-
 %hook _UIStatusBarVisualProvider_Split61
-
-+ (double)height {
-    return 20.0;
-}
-
-+ (CGSize)notchSize {
-    CGSize orig = %orig;
-    CGFloat w = (orig.width > 170.0) ? 168.0 : orig.width;
-    return CGSizeMake(w, 18.0);
-}
-
-+ (CGSize)pillSize {
-    return CGSizeMake(48.0, 18.0);
-}
-
++ (double)height { return 20.0; }
++ (CGSize)notchSize { return KZSBCalibrateNotchSize(%orig); }
++ (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
+%end
 %end
 
+%group CalibrateSplit1170
+%hook _UIStatusBarVisualProvider_Split1170
++ (double)height { return 20.0; }
++ (CGSize)notchSize { return KZSBCalibrateNotchSize(%orig); }
++ (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
+%end
+%end
+
+%group CalibrateSplit108
+%hook _UIStatusBarVisualProvider_Split108
++ (double)height { return 20.0; }
++ (CGSize)notchSize { return KZSBCalibrateNotchSize(%orig); }
++ (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
+%end
 %end
 
 #pragma mark - Battery Percentage Inside Icon
@@ -238,21 +337,31 @@ static Class KZSBTargetSplitClass(void) {
             return;
         }
 
-        if (!NSClassFromString(@"_UIStatusBarVisualProvider_iOS") || !KZSBTargetSplitClass()) {
+        dlopen("/System/Library/PrivateFrameworks/UIKitCore.framework/UIKitCore", RTLD_LAZY);
+
+        if (!KZSBTargetSplitClass()) {
             return;
         }
 
-        %init(StatusBarX);
+        if (NSClassFromString(@"_UIStatusBar")) {
+            %init(StatusBarXCore);
+        }
+        if (NSClassFromString(@"_UIStatusBarVisualProvider_iOS")) {
+            %init(HookVPiOS);
+        }
+        if (NSClassFromString(@"_UIStatusBarVisualProvider_Phone")) {
+            %init(HookVPPhone);
+        }
+        if (NSClassFromString(@"_UIStatusBarVisualProvider_Split")) {
+            %init(HookVPSplit);
+        }
 
-        if (NSClassFromString(@"_UIStatusBarVisualProvider_Split58")) {
-            %init(CalibrateSplit58);
-        }
-        if (NSClassFromString(@"_UIStatusBarVisualProvider_Split54")) {
-            %init(CalibrateSplit54);
-        }
-        if (NSClassFromString(@"_UIStatusBarVisualProvider_Split61")) {
-            %init(CalibrateSplit61);
-        }
+        if (NSClassFromString(@"_UIStatusBarVisualProvider_Split58")) %init(CalibrateSplit58);
+        if (NSClassFromString(@"_UIStatusBarVisualProvider_Split54")) %init(CalibrateSplit54);
+        if (NSClassFromString(@"_UIStatusBarVisualProvider_Split1125")) %init(CalibrateSplit1125);
+        if (NSClassFromString(@"_UIStatusBarVisualProvider_Split61")) %init(CalibrateSplit61);
+        if (NSClassFromString(@"_UIStatusBarVisualProvider_Split1170")) %init(CalibrateSplit1170);
+        if (NSClassFromString(@"_UIStatusBarVisualProvider_Split108")) %init(CalibrateSplit108);
 
         if (gStatusBarBatteryPercent && NSClassFromString(@"_UIBatteryView") && NSClassFromString(@"_UIStatusBarStringView")) {
             %init(BatteryPercent);

@@ -8,9 +8,9 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>KZIsland v1.7.0 • OLED Shapes &amp; StatusBar X</string>
+			<string>KZIsland v1.7.1 • StatusBar X iOS 15 Fix</string>
 			<key>footerText</key>
-			<string>Tích hợp thanh trạng thái iPhone X toàn hệ thống (đồng hồ trái • sóng/pin phải, % pin trong icon, ẩn breadcrumb) tối ưu cho iPhone 7 iOS 15.8.8 cùng 6 kiểu dáng tai thỏ OLED.</string>
+			<string>Sửa lỗi status bar iPhone X không hiện trên iPhone 7 iOS 15.8.8 (hook đúng visualProviderSubclassForScreen: và _UIStatusBar, hỗ trợ cả Split58/Split54/Split1125/Split61/Split1170).</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -85,7 +85,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>KZIsland v1.7.0 — Pure OLED Black • 6 Notch Shapes • System-wide iPhone X Status Bar • bởi KZ.</string>
+			<string>KZIsland v1.7.1 — Pure OLED Black • 6 Notch Shapes • StatusBar X iOS 15.8.8 Fix • bởi KZ.</string>
 		</dict>
 	</array>
 	<key>title</key>
