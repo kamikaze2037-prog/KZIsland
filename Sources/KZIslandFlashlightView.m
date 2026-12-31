@@ -3,21 +3,20 @@
 @interface KZIslandFlashlightView () <UIGestureRecognizerDelegate>
 @property (nonatomic, assign) NSUInteger level;
 @property (nonatomic, assign) float brightness;
-@property (nonatomic, assign) NSInteger colorIndex;
 
 @property (nonatomic, strong) UIView *beamContainer;
 @property (nonatomic, strong) CAShapeLayer *beamMaskLayer;
-@property (nonatomic, strong) CAGradientLayer *prismGradient;
-@property (nonatomic, strong) CAGradientLayer *verticalFadeLayer;
+@property (nonatomic, strong) CAGradientLayer *beamVerticalGradient;
+@property (nonatomic, strong) CAGradientLayer *beamSoftEdges;
 @property (nonatomic, strong) CAGradientLayer *torchGlowLayer;
 
 @property (nonatomic, strong) CAShapeLayer *dottedArcLayer;
 @property (nonatomic, strong) CAShapeLayer *activeArcLayer;
 @property (nonatomic, strong) UIButton *powerButton;
 @property (nonatomic, strong) UIImageView *sunIconView;
-@property (nonatomic, strong) UIButton *torchButton;
-@property (nonatomic, strong) NSArray<UIButton *> *colorSwatches;
 @property (nonatomic, strong) UILabel *percentLabel;
+@property (nonatomic, strong) UIButton *torchButton;
+@property (nonatomic, strong) UILabel *hintLabel;
 @end
 
 @implementation KZIslandFlashlightView
@@ -27,14 +26,12 @@
     if (self) {
         _level = 0;
         _brightness = 0.0f;
-        _colorIndex = 0;
         self.clipsToBounds = YES;
         self.backgroundColor = [UIColor blackColor];
         self.userInteractionEnabled = YES;
 
         [self setupBeamLayers];
         [self setupArcsAndControls];
-        [self setupColorSwatches];
 
         UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handlePan:)];
         pan.maximumNumberOfTouches = 1;
@@ -52,13 +49,14 @@
 }
 
 - (void)setupBeamLayers {
+    // Soft circular glow behind torch head
     self.torchGlowLayer = [CAGradientLayer layer];
     self.torchGlowLayer.type = kCAGradientLayerRadial;
     self.torchGlowLayer.startPoint = CGPointMake(0.5, 0.5);
     self.torchGlowLayer.endPoint = CGPointMake(1.0, 1.0);
     self.torchGlowLayer.colors = @[
-        (id)[UIColor colorWithRed:1.0 green:0.97 blue:0.92 alpha:0.55].CGColor,
-        (id)[UIColor colorWithRed:1.0 green:0.90 blue:0.78 alpha:0.16].CGColor,
+        (id)[UIColor colorWithRed:0.96 green:0.97 blue:1.0 alpha:0.42].CGColor,
+        (id)[UIColor colorWithRed:0.86 green:0.90 blue:1.0 alpha:0.14].CGColor,
         (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor
     ];
     [self.layer addSublayer:self.torchGlowLayer];
@@ -71,126 +69,91 @@
     self.beamMaskLayer = [CAShapeLayer layer];
     self.beamContainer.layer.mask = self.beamMaskLayer;
 
-    self.prismGradient = [CAGradientLayer layer];
-    self.prismGradient.startPoint = CGPointMake(0.0, 0.5);
-    self.prismGradient.endPoint = CGPointMake(1.0, 0.5);
-    [self.beamContainer.layer addSublayer:self.prismGradient];
+    // Subtle horizontal softness (refined warm-white center, soft neutral-cool edges)
+    self.beamSoftEdges = [CAGradientLayer layer];
+    self.beamSoftEdges.startPoint = CGPointMake(0.0, 0.5);
+    self.beamSoftEdges.endPoint = CGPointMake(1.0, 0.5);
+    self.beamSoftEdges.colors = @[
+        (id)[UIColor colorWithRed:0.92 green:0.82 blue:0.74 alpha:0.0].CGColor,
+        (id)[UIColor colorWithRed:0.98 green:0.94 blue:0.90 alpha:0.32].CGColor,
+        (id)[UIColor colorWithRed:0.96 green:0.98 blue:1.00 alpha:0.56].CGColor,
+        (id)[UIColor colorWithRed:0.78 green:0.88 blue:1.00 alpha:0.30].CGColor,
+        (id)[UIColor colorWithRed:0.65 green:0.78 blue:1.00 alpha:0.0].CGColor
+    ];
+    self.beamSoftEdges.locations = @[@0.0, @0.24, @0.50, @0.76, @1.0];
+    [self.beamContainer.layer addSublayer:self.beamSoftEdges];
 
-    self.verticalFadeLayer = [CAGradientLayer layer];
-    self.verticalFadeLayer.startPoint = CGPointMake(0.5, 1.0);
-    self.verticalFadeLayer.endPoint = CGPointMake(0.5, 0.0);
-    self.verticalFadeLayer.colors = @[
+    // Smooth vertical fade mask
+    self.beamVerticalGradient = [CAGradientLayer layer];
+    self.beamVerticalGradient.startPoint = CGPointMake(0.5, 1.0);
+    self.beamVerticalGradient.endPoint = CGPointMake(0.5, 0.0);
+    self.beamVerticalGradient.colors = @[
         (id)[UIColor colorWithWhite:1.0 alpha:0.95].CGColor,
-        (id)[UIColor colorWithWhite:1.0 alpha:0.58].CGColor,
-        (id)[UIColor colorWithWhite:1.0 alpha:0.20].CGColor,
+        (id)[UIColor colorWithWhite:1.0 alpha:0.50].CGColor,
+        (id)[UIColor colorWithWhite:1.0 alpha:0.14].CGColor,
         (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor
     ];
-    self.verticalFadeLayer.locations = @[@0.0, @0.32, @0.72, @1.0];
-    self.prismGradient.mask = self.verticalFadeLayer;
-
-    [self applyBeamColors];
-}
-
-- (void)applyBeamColors {
-    if (self.colorIndex == 1) {
-        self.prismGradient.colors = @[
-            (id)[UIColor colorWithRed:1.00 green:0.42 blue:0.06 alpha:0.58].CGColor,
-            (id)[UIColor colorWithRed:1.00 green:0.65 blue:0.22 alpha:0.62].CGColor,
-            (id)[UIColor colorWithRed:1.00 green:0.84 blue:0.55 alpha:0.50].CGColor,
-            (id)[UIColor colorWithRed:0.98 green:0.58 blue:0.18 alpha:0.48].CGColor
-        ];
-    } else if (self.colorIndex == 2) {
-        self.prismGradient.colors = @[
-            (id)[UIColor colorWithRed:0.96 green:0.68 blue:0.32 alpha:0.48].CGColor,
-            (id)[UIColor colorWithRed:1.00 green:0.91 blue:0.70 alpha:0.60].CGColor,
-            (id)[UIColor colorWithRed:1.00 green:0.95 blue:0.82 alpha:0.46].CGColor,
-            (id)[UIColor colorWithRed:0.82 green:0.80 blue:0.65 alpha:0.38].CGColor
-        ];
-    } else {
-        self.prismGradient.colors = @[
-            (id)[UIColor colorWithRed:0.95 green:0.52 blue:0.25 alpha:0.50].CGColor,
-            (id)[UIColor colorWithRed:0.92 green:0.82 blue:0.68 alpha:0.34].CGColor,
-            (id)[UIColor colorWithRed:0.96 green:0.97 blue:1.00 alpha:0.62].CGColor,
-            (id)[UIColor colorWithRed:0.40 green:0.72 blue:0.96 alpha:0.44].CGColor,
-            (id)[UIColor colorWithRed:0.36 green:0.46 blue:0.85 alpha:0.42].CGColor
-        ];
-    }
+    self.beamVerticalGradient.locations = @[@0.0, @0.35, @0.76, @1.0];
+    self.beamSoftEdges.mask = self.beamVerticalGradient;
 }
 
 - (void)setupArcsAndControls {
+    // Delicate outer dotted arc
     self.dottedArcLayer = [CAShapeLayer layer];
     self.dottedArcLayer.fillColor = [UIColor clearColor].CGColor;
-    self.dottedArcLayer.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.48].CGColor;
-    self.dottedArcLayer.lineWidth = 2.1;
+    self.dottedArcLayer.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.32].CGColor;
+    self.dottedArcLayer.lineWidth = 1.8;
     self.dottedArcLayer.lineCap = kCALineCapRound;
-    self.dottedArcLayer.lineDashPattern = @[@0.4, @6.2];
+    self.dottedArcLayer.lineDashPattern = @[@0.4, @5.6];
     [self.layer addSublayer:self.dottedArcLayer];
 
+    // Crisp glowing white active brightness arc
     self.activeArcLayer = [CAShapeLayer layer];
     self.activeArcLayer.fillColor = [UIColor clearColor].CGColor;
-    self.activeArcLayer.strokeColor = [UIColor whiteColor].CGColor;
-    self.activeArcLayer.lineWidth = 3.2;
+    self.activeArcLayer.strokeColor = [UIColor colorWithRed:0.96 green:0.97 blue:1.0 alpha:0.96].CGColor;
+    self.activeArcLayer.lineWidth = 2.6;
     self.activeArcLayer.lineCap = kCALineCapRound;
     [self.layer addSublayer:self.activeArcLayer];
 
-    self.powerButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    self.powerButton.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.15];
+    // Top-right compact Power button (explicitly turns OFF cleanly!)
+    self.powerButton = [UIButton buttonWithType:UIButtonTypeCustom];
+    self.powerButton.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.14];
     self.powerButton.tintColor = [UIColor whiteColor];
-    self.powerButton.layer.cornerRadius = 18.0;
-    UIImageSymbolConfiguration *pCfg = [UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightSemibold];
-    [self.powerButton setImage:[UIImage systemImageNamed:@"power" withConfiguration:pCfg] forState:UIControlStateNormal];
+    self.powerButton.layer.cornerRadius = 15.0;
+    UIImageSymbolConfiguration *pCfg = [UIImageSymbolConfiguration configurationWithPointSize:13.5 weight:UIImageSymbolWeightSemibold];
+    UIImage *powerImg = [[UIImage systemImageNamed:@"power" withConfiguration:pCfg] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    [self.powerButton setImage:powerImg forState:UIControlStateNormal];
     [self.powerButton addTarget:self action:@selector(handlePowerTap) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:self.powerButton];
 
-    UIImageSymbolConfiguration *sCfg = [UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightRegular];
-    self.sunIconView = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"sun.max" withConfiguration:sCfg]];
-    self.sunIconView.tintColor = [UIColor colorWithWhite:1.0 alpha:0.82];
+    // Top-left minimal sun icon + % readout
+    UIImageSymbolConfiguration *sCfg = [UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightMedium];
+    self.sunIconView = [[UIImageView alloc] initWithImage:[[UIImage systemImageNamed:@"sun.max.fill" withConfiguration:sCfg] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate]];
+    self.sunIconView.tintColor = [UIColor colorWithWhite:1.0 alpha:0.78];
     self.sunIconView.contentMode = UIViewContentModeScaleAspectFit;
     [self addSubview:self.sunIconView];
 
     self.percentLabel = [[UILabel alloc] init];
     self.percentLabel.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightSemibold];
-    self.percentLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.72];
+    self.percentLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.80];
     self.percentLabel.textAlignment = NSTextAlignmentLeft;
     [self addSubview:self.percentLabel];
 
-    self.torchButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    UIImageSymbolConfiguration *tCfg = [UIImageSymbolConfiguration configurationWithPointSize:40 weight:UIImageSymbolWeightMedium];
-    [self.torchButton setImage:[UIImage systemImageNamed:@"flashlight.on.fill" withConfiguration:tCfg] forState:UIControlStateNormal];
+    // Centered glowing torch button (tapping turns OFF/ON!)
+    self.torchButton = [UIButton buttonWithType:UIButtonTypeCustom];
+    UIImageSymbolConfiguration *tCfg = [UIImageSymbolConfiguration configurationWithPointSize:34 weight:UIImageSymbolWeightMedium];
+    UIImage *tImg = [[UIImage systemImageNamed:@"flashlight.on.fill" withConfiguration:tCfg] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    [self.torchButton setImage:tImg forState:UIControlStateNormal];
     self.torchButton.tintColor = [UIColor whiteColor];
-    [self.torchButton addTarget:self action:@selector(handlePowerTap) forControlEvents:UIControlEventTouchUpInside];
+    [self.torchButton addTarget:self action:@selector(handleTorchTap) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:self.torchButton];
-}
 
-- (void)setupColorSwatches {
-    NSArray<UIColor *> *swatchColors = @[
-        [UIColor colorWithRed:0.99 green:0.97 blue:0.93 alpha:1.0],
-        [UIColor colorWithRed:1.00 green:0.59 blue:0.13 alpha:1.0],
-        [UIColor colorWithRed:1.00 green:0.85 blue:0.58 alpha:1.0],
-    ];
-
-    NSMutableArray<UIButton *> *arr = [NSMutableArray arrayWithCapacity:3];
-    for (NSUInteger i = 0; i < swatchColors.count; i++) {
-        UIButton *sw = [UIButton buttonWithType:UIButtonTypeCustom];
-        sw.backgroundColor = swatchColors[i];
-        sw.tag = (NSInteger)i;
-        sw.layer.cornerRadius = 14.0;
-        sw.clipsToBounds = YES;
-        sw.tintColor = [UIColor colorWithWhite:0.14 alpha:1.0];
-        [sw addTarget:self action:@selector(handleSwatchTap:) forControlEvents:UIControlEventTouchUpInside];
-        [self addSubview:sw];
-        [arr addObject:sw];
-    }
-    self.colorSwatches = [arr copy];
-    [self refreshSwatchCheckmarks];
-}
-
-- (void)refreshSwatchCheckmarks {
-    UIImageSymbolConfiguration *cCfg = [UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightBold];
-    UIImage *check = [UIImage systemImageNamed:@"checkmark" withConfiguration:cCfg];
-    for (NSUInteger i = 0; i < self.colorSwatches.count; i++) {
-        [self.colorSwatches[i] setImage:((NSInteger)i == self.colorIndex) ? check : nil forState:UIControlStateNormal];
-    }
+    self.hintLabel = [[UILabel alloc] init];
+    self.hintLabel.font = [UIFont systemFontOfSize:10 weight:UIFontWeightMedium];
+    self.hintLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.44];
+    self.hintLabel.textAlignment = NSTextAlignmentCenter;
+    self.hintLabel.text = @"Vuốt chỉnh sáng • Chạm đèn để tắt";
+    [self addSubview:self.hintLabel];
 }
 
 - (void)layoutSubviews {
@@ -200,41 +163,35 @@
     if (w <= 0 || h <= 0) return;
 
     CGFloat cx = w * 0.5;
-    CGFloat torchCenterY = h - 38.0;
-    CGFloat torchSize = 54.0;
+    CGFloat torchCenterY = h - 46.0;
+    CGFloat torchSize = 52.0;
 
-    self.powerButton.frame = CGRectMake(w - 50.0, 24.0, 36.0, 36.0);
-    self.sunIconView.frame = CGRectMake(w - 41.0, 92.0, 18.0, 18.0);
-    self.percentLabel.frame = CGRectMake(20.0, h - 36.0, 68.0, 18.0);
+    // Top row: left sun + %, right power button
+    self.sunIconView.frame = CGRectMake(16.0, 20.0, 14.0, 14.0);
+    self.percentLabel.frame = CGRectMake(34.0, 19.0, 52.0, 16.0);
+    self.powerButton.frame = CGRectMake(w - 44.0, 13.0, 30.0, 30.0);
+
+    // Bottom torch & hint
     self.torchButton.frame = CGRectMake(cx - torchSize * 0.5, torchCenterY - torchSize * 0.5, torchSize, torchSize);
+    self.hintLabel.frame = CGRectMake(14.0, h - 19.0, w - 28.0, 13.0);
 
-    CGFloat haloSize = 112.0;
-    self.torchGlowLayer.frame = CGRectMake(cx - haloSize * 0.5, torchCenterY - haloSize * 0.5 - 6.0, haloSize, haloSize);
+    CGFloat haloSize = 96.0;
+    self.torchGlowLayer.frame = CGRectMake(cx - haloSize * 0.5, torchCenterY - haloSize * 0.5 - 4.0, haloSize, haloSize);
 
-    CGFloat swSize = 28.0;
-    CGFloat swGap = 11.0;
-    CGFloat swY = h - 42.0;
-    CGFloat totalSwW = swSize * 3 + swGap * 2;
-    CGFloat startSwX = w - totalSwW - 18.0;
-    for (NSUInteger i = 0; i < self.colorSwatches.count; i++) {
-        self.colorSwatches[i].frame = CGRectMake(startSwX + i * (swSize + swGap), swY, swSize, swSize);
-        self.colorSwatches[i].layer.cornerRadius = swSize * 0.5;
-    }
+    // Symmetrical arcs centered cleanly inside compact card
+    CGFloat frac = MAX(0.06f, self.brightness);
+    CGFloat outerRadius = 112.0;
+    CGPoint arcCenter = CGPointMake(cx, 38.0 + outerRadius);
 
-    CGFloat frac = MAX(0.05f, self.brightness);
-    CGFloat outerRadius = MIN(w * 0.48, 178.0);
-    CGPoint arcCenter = CGPointMake(cx, 18.0 + outerRadius);
-
-    CGFloat outerSpan = 1.06;
     UIBezierPath *dotted = [UIBezierPath bezierPathWithArcCenter:arcCenter
                                                           radius:outerRadius
-                                                      startAngle:-M_PI_2 - outerSpan
-                                                        endAngle:-M_PI_2 + outerSpan
+                                                      startAngle:-M_PI_2 - 0.72
+                                                        endAngle:-M_PI_2 + 0.72
                                                        clockwise:YES];
     self.dottedArcLayer.path = dotted.CGPath;
 
-    CGFloat innerRadius = outerRadius - 9.0;
-    CGFloat innerSpan = 0.22 + 0.72 * frac;
+    CGFloat innerRadius = outerRadius - 8.0;
+    CGFloat innerSpan = 0.16 + 0.54 * frac;
     UIBezierPath *active = [UIBezierPath bezierPathWithArcCenter:arcCenter
                                                           radius:innerRadius
                                                       startAngle:-M_PI_2 - innerSpan
@@ -242,20 +199,21 @@
                                                        clockwise:YES];
     self.activeArcLayer.path = active.CGPath;
 
-    CGFloat beamTopY = 26.0;
-    CGFloat beamBottomY = torchCenterY - 18.0;
-    CGFloat beamH = MAX(30.0, beamBottomY - beamTopY);
-    CGFloat beamTopHalfW = MIN(w * 0.43, 52.0 + 92.0 * frac);
-    CGFloat beamBotHalfW = 14.0;
+    // Refined smooth light cone beam from torch head up toward the arc
+    CGFloat beamTopY = 44.0;
+    CGFloat beamBottomY = torchCenterY - 14.0;
+    CGFloat beamH = MAX(28.0, beamBottomY - beamTopY);
+    CGFloat beamTopHalfW = MIN(w * 0.44, 34.0 + 62.0 * frac);
+    CGFloat beamBotHalfW = 10.0;
 
     self.beamContainer.frame = CGRectMake(0, beamTopY, w, beamH + 4.0);
-    self.prismGradient.frame = self.beamContainer.bounds;
-    self.verticalFadeLayer.frame = self.prismGradient.bounds;
+    self.beamSoftEdges.frame = self.beamContainer.bounds;
+    self.beamVerticalGradient.frame = self.beamSoftEdges.bounds;
 
     UIBezierPath *cone = [UIBezierPath bezierPath];
     [cone moveToPoint:CGPointMake(cx - beamBotHalfW, beamH)];
-    [cone addLineToPoint:CGPointMake(cx - beamTopHalfW, 18.0)];
-    [cone addQuadCurveToPoint:CGPointMake(cx + beamTopHalfW, 18.0) controlPoint:CGPointMake(cx, -10.0)];
+    [cone addLineToPoint:CGPointMake(cx - beamTopHalfW, 10.0)];
+    [cone addQuadCurveToPoint:CGPointMake(cx + beamTopHalfW, 10.0) controlPoint:CGPointMake(cx, -8.0)];
     [cone addLineToPoint:CGPointMake(cx + beamBotHalfW, beamH)];
     [cone closePath];
     self.beamMaskLayer.path = cone.CGPath;
@@ -272,25 +230,27 @@
     self.level = (clamped <= 0.01f) ? 0 : (NSUInteger)MAX(1, MIN(4, llroundf(clamped * 4.0f)));
     BOOL isOn = (clamped > 0.01f);
 
-    UIImageSymbolConfiguration *tCfg = [UIImageSymbolConfiguration configurationWithPointSize:40 weight:UIImageSymbolWeightMedium];
-    [self.torchButton setImage:[UIImage systemImageNamed:(isOn ? @"flashlight.on.fill" : @"flashlight.off.fill") withConfiguration:tCfg]
-                      forState:UIControlStateNormal];
+    UIImageSymbolConfiguration *tCfg = [UIImageSymbolConfiguration configurationWithPointSize:34 weight:UIImageSymbolWeightMedium];
+    UIImage *tImg = [[UIImage systemImageNamed:(isOn ? @"flashlight.on.fill" : @"flashlight.off.fill") withConfiguration:tCfg] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    [self.torchButton setImage:tImg forState:UIControlStateNormal];
 
     self.percentLabel.text = isOn ? [NSString stringWithFormat:@"%d%%", (int)llroundf(clamped * 100.0f)] : @"Tắt";
+    self.hintLabel.text = isOn ? @"Vuốt chỉnh sáng • Chạm đèn để tắt" : @"Đèn pin đang tắt • Chạm để bật";
 
     void (^apply)(void) = ^{
-        self.beamContainer.alpha = isOn ? (0.28 + 0.72 * clamped) : 0.0;
-        self.torchGlowLayer.opacity = isOn ? (float)(0.22 + 0.78 * clamped) : 0.0f;
+        self.beamContainer.alpha = isOn ? (0.30 + 0.70 * clamped) : 0.0;
+        self.torchGlowLayer.opacity = isOn ? (float)(0.20 + 0.80 * clamped) : 0.0f;
         self.activeArcLayer.opacity = isOn ? 1.0f : 0.20f;
-        self.powerButton.backgroundColor = isOn ? [UIColor colorWithWhite:1.0 alpha:0.20] : [UIColor colorWithWhite:1.0 alpha:0.10];
-        self.torchButton.tintColor = isOn ? [UIColor whiteColor] : [UIColor colorWithWhite:0.42 alpha:1.0];
-        self.sunIconView.alpha = isOn ? (0.50 + 0.50 * clamped) : 0.30;
+        self.powerButton.backgroundColor = isOn ? [UIColor colorWithRed:1.0 green:0.27 blue:0.23 alpha:0.26] : [UIColor colorWithWhite:1.0 alpha:0.12];
+        self.powerButton.tintColor = isOn ? [UIColor colorWithRed:1.0 green:0.42 blue:0.38 alpha:1.0] : [UIColor whiteColor];
+        self.torchButton.tintColor = isOn ? [UIColor whiteColor] : [UIColor colorWithWhite:0.45 alpha:1.0];
+        self.sunIconView.alpha = isOn ? (0.45 + 0.55 * clamped) : 0.28;
         [self setNeedsLayout];
         [self layoutIfNeeded];
     };
 
     if (animated) {
-        [UIView animateWithDuration:0.14 animations:apply];
+        [UIView animateWithDuration:0.16 animations:apply];
     } else {
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
@@ -299,9 +259,12 @@
     }
 }
 
-#pragma mark - Touch & Gestures (Never blocked by buttons or parent swipes)
+#pragma mark - Touch & Gestures (Strict button exclusion!)
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
+    CGPoint pt = [touch locationInView:self];
+    if (CGRectContainsPoint(CGRectInset(self.powerButton.frame, -10.0, -10.0), pt)) return NO;
+    if (CGRectContainsPoint(CGRectInset(self.torchButton.frame, -8.0, -8.0), pt)) return NO;
     UIView *v = touch.view;
     while (v && v != self) {
         if ([v isKindOfClass:[UIControl class]]) return NO;
@@ -312,7 +275,7 @@
 
 - (void)applyBrightnessFromPoint:(CGPoint)loc {
     CGFloat h = MAX(1.0, CGRectGetHeight(self.bounds));
-    float normY = 1.0f - (float)MAX(0.0, MIN(1.0, (loc.y - 24.0) / (h - 92.0)));
+    float normY = 1.0f - (float)MAX(0.0, MIN(1.0, (loc.y - 34.0) / (h - 102.0)));
     float targetBri = MAX(0.08f, MIN(1.0f, normY));
     [self updateWithBrightness:targetBri animated:NO];
     if ([self.delegate respondsToSelector:@selector(flashlightViewDidChangeBrightness:level:)]) {
@@ -330,15 +293,15 @@
     [self applyBrightnessFromPoint:[gr locationInView:self]];
 }
 
-- (void)handleSwatchTap:(UIButton *)sender {
-    self.colorIndex = sender.tag;
-    [self applyBeamColors];
-    [self refreshSwatchCheckmarks];
-    UISelectionFeedbackGenerator *gen = [[UISelectionFeedbackGenerator alloc] init];
-    [gen selectionChanged];
+- (void)handlePowerTap {
+    if ([self.delegate respondsToSelector:@selector(flashlightViewDidRequestPowerOff)]) {
+        [self.delegate flashlightViewDidRequestPowerOff];
+    } else if ([self.delegate respondsToSelector:@selector(flashlightViewDidTogglePower)]) {
+        [self.delegate flashlightViewDidTogglePower];
+    }
 }
 
-- (void)handlePowerTap {
+- (void)handleTorchTap {
     if ([self.delegate respondsToSelector:@selector(flashlightViewDidTogglePower)]) {
         [self.delegate flashlightViewDidTogglePower];
     }

@@ -25,6 +25,7 @@ typedef NS_ENUM(NSInteger, KZIslandMode) {
 - (void)islandPillDidDragBrightnessTo:(float)brightness;
 - (void)islandPillDidChangeFlashlightBrightness:(float)brightness level:(NSUInteger)level;
 - (void)islandPillDidToggleFlashlight;
+- (void)islandPillDidRequestFlashlightOff;
 - (void)islandPillDidStartQuickTimerSeconds:(NSTimeInterval)seconds;
 - (void)islandPillDidToggleTimerPause;
 - (void)islandPillDidCancelTimer;

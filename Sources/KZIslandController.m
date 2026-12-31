@@ -161,6 +161,8 @@ static AVSystemController *KZSharedAVSystemController(void) {
 @property (nonatomic, assign) KZIslandMode transientMode;
 @property (nonatomic, assign) NSTimeInterval lastRingerEventTime;
 @property (nonatomic, assign) NSTimeInterval lastFlashlightDragTime;
+@property (nonatomic, assign) NSTimeInterval lastUnlockTime;
+@property (nonatomic, assign) BOOL isApplyingFlashlightCommand;
 @property (nonatomic, assign) BOOL hasRealArtwork;
 @property (nonatomic, copy) NSString *lastArtworkTrackKey;
 @property (nonatomic, assign) NSInteger artworkRetryCount;
@@ -561,7 +563,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
 
     CGFloat x = (CGRectGetWidth(bounds) - size.width) * 0.5 + p.offsetX;
     x = MAX(6.0, MIN(CGRectGetWidth(bounds) - size.width - 6.0, x));
-    CGFloat targetY = (mode == KZIslandModeFlashlightCard) ? 0.0 : p.offsetY;
+    CGFloat targetY = p.offsetY;
     CGRect targetFrame = CGRectMake(x, targetY, size.width, size.height);
 
     BOOL hideIdle = (mode == KZIslandModeIdle && (p.idleStyle == KZIslandIdleStyleAutoHide || self.isTempDismissed));
@@ -874,7 +876,13 @@ static AVSystemController *KZSharedAVSystemController(void) {
 
 - (void)handleBrightnessDidChange {
     float b = (float)[UIScreen mainScreen].brightness;
-    if (self.hasRecordedBrightness && fabsf(b - self.lastBrightness) < 0.01f) return;
+    // Ignore automatic backlight ramp on screen wake / lock / unlock!
+    if (self.isLocked || b <= 0.005f || (CACurrentMediaTime() - self.lastUnlockTime) < 1.5) {
+        self.lastBrightness = b;
+        self.hasRecordedBrightness = YES;
+        return;
+    }
+    if (self.hasRecordedBrightness && fabsf(b - self.lastBrightness) < 0.015f) return;
     self.lastBrightness = b;
     self.hasRecordedBrightness = YES;
 
@@ -969,8 +977,14 @@ static AVSystemController *KZSharedAVSystemController(void) {
 }
 
 - (void)handleFlashlightLevelChanged:(NSUInteger)level {
+    if (self.isApplyingFlashlightCommand) return;
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (CACurrentMediaTime() - self.lastFlashlightDragTime < 0.35) return;
+        if (level == 0) {
+            // Always guarantee hardware torch is released if system turns it off
+            [self applyAVCaptureTorchBrightness:0.0f];
+        } else if (CACurrentMediaTime() - self.lastFlashlightDragTime < 0.30) {
+            return;
+        }
         BOOL wasOn = (self.flashlightLevel > 0);
         BOOL nowOn = (level > 0);
         if (level == self.flashlightLevel) return;
@@ -1042,8 +1056,12 @@ static AVSystemController *KZSharedAVSystemController(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         BOOL wasLocked = self.isLocked;
         self.isLocked = locked;
+        self.lastBrightness = (float)[UIScreen mainScreen].brightness;
+        self.hasRecordedBrightness = YES;
         if (locked) {
             self.overlayCardMode = KZIslandModeIdle;
+        } else {
+            self.lastUnlockTime = CACurrentMediaTime();
         }
         [self updatePresentationAnimated:NO];
 
@@ -1243,12 +1261,27 @@ static AVSystemController *KZSharedAVSystemController(void) {
 
 #pragma mark - Helpers
 
+- (BOOL)isHardwareTorchActive {
+    AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
+    if (device && [device hasTorch] && (device.isTorchActive || device.torchMode == AVCaptureTorchModeOn)) {
+        return YES;
+    }
+    return NO;
+}
+
 - (NSUInteger)currentFlashlightLevel {
+    NSUInteger sbLevel = 0;
     Class cls = NSClassFromString(@"SBUIFlashlightController");
-    if (!cls || ![cls respondsToSelector:@selector(sharedInstance)]) return 0;
-    SBUIFlashlightController *ctrl = (SBUIFlashlightController *)[cls sharedInstance];
-    if (!ctrl || ![ctrl respondsToSelector:@selector(level)]) return 0;
-    return [ctrl level];
+    if (cls && [cls respondsToSelector:@selector(sharedInstance)]) {
+        SBUIFlashlightController *ctrl = (SBUIFlashlightController *)[cls sharedInstance];
+        if (ctrl && [ctrl respondsToSelector:@selector(level)]) {
+            sbLevel = [ctrl level];
+        }
+    }
+    if (sbLevel == 0 && [self isHardwareTorchActive]) {
+        return MAX(1, self.flashlightLevel);
+    }
+    return sbLevel;
 }
 
 - (void)applyAVCaptureTorchBrightness:(float)brightness {
@@ -1257,7 +1290,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
     NSError *err = nil;
     if ([device lockForConfiguration:&err]) {
         if (brightness <= 0.01f) {
-            if (device.torchMode != AVCaptureTorchModeOff) {
+            if ([device isTorchModeSupported:AVCaptureTorchModeOff]) {
                 [device setTorchMode:AVCaptureTorchModeOff];
             }
         } else {
@@ -1268,38 +1301,88 @@ static AVSystemController *KZSharedAVSystemController(void) {
     }
 }
 
-- (void)setHardwareFlashlightBrightness:(float)brightness level:(NSUInteger)level {
-    self.lastFlashlightDragTime = CACurrentMediaTime();
-    self.flashlightLevel = (brightness <= 0.01f) ? 0 : MAX(1, MIN(4, level));
+- (void)forceTurnFlashlightOff {
+    self.isApplyingFlashlightCommand = YES;
+    self.lastFlashlightDragTime = 0;
+    self.flashlightLevel = 0;
 
-    // Sync real hardware LED smoothly via AVCaptureDevice (instant & continuous on iPhone 7!)
-    [self applyAVCaptureTorchBrightness:brightness];
+    // 1) Release AVCaptureDevice hardware torch unconditionally
+    [self applyAVCaptureTorchBrightness:0.0f];
 
-    // Also keep SpringBoard SBUIFlashlightController state synced
+    // 2) Turn off SpringBoard SBUIFlashlightController via BOTH selectors
     Class cls = NSClassFromString(@"SBUIFlashlightController");
     if (cls && [cls respondsToSelector:@selector(sharedInstance)]) {
         SBUIFlashlightController *ctrl = (SBUIFlashlightController *)[cls sharedInstance];
         if (ctrl) {
-            if (self.flashlightLevel == 0) {
-                if ([ctrl respondsToSelector:@selector(turnFlashlightOffForReason:)]) [ctrl turnFlashlightOffForReason:@"KZIsland"];
-                else if ([ctrl respondsToSelector:@selector(setLevel:withReason:)]) [ctrl setLevel:0 withReason:@"KZIsland"];
-            } else if ([ctrl respondsToSelector:@selector(setLevel:withReason:)]) {
-                [ctrl setLevel:self.flashlightLevel withReason:@"KZIsland"];
+            if ([ctrl respondsToSelector:@selector(setLevel:withReason:)]) {
+                [ctrl setLevel:0 withReason:@"KZIsland"];
+            }
+            if ([ctrl respondsToSelector:@selector(turnFlashlightOffForReason:)]) {
+                [ctrl turnFlashlightOffForReason:@"KZIsland"];
             }
         }
     }
-    [self.pillView updateIndicatorsWithFlashlightOn:(self.flashlightLevel > 0) recording:self.screenRecording];
+
+    // Double-check release after short tick in case SpringBoard held AVFlashlight
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [self applyAVCaptureTorchBrightness:0.0f];
+        self.isApplyingFlashlightCommand = NO;
+    });
+
+    [self.pillView configureFlashlightLevel:0 animated:YES];
+    [self.pillView updateIndicatorsWithFlashlightOn:NO recording:self.screenRecording];
+    if (self.overlayCardMode == KZIslandModeFlashlightCard) {
+        self.overlayCardMode = KZIslandModeIdle;
+        [self updatePresentationAnimated:YES];
+    }
+}
+
+- (void)setHardwareFlashlightBrightness:(float)brightness level:(NSUInteger)level {
+    if (brightness <= 0.01f || level == 0) {
+        [self forceTurnFlashlightOff];
+        return;
+    }
+
+    NSUInteger prevLevel = self.flashlightLevel;
+    NSUInteger newLevel = MAX(1, MIN(4, level));
+    self.lastFlashlightDragTime = CACurrentMediaTime();
+    self.flashlightLevel = newLevel;
+
+    // Smooth continuous hardware LED dimming on iPhone 7
+    self.isApplyingFlashlightCommand = YES;
+    [self applyAVCaptureTorchBrightness:brightness];
+
+    // Only notify SBUIFlashlightController when discrete step changes (avoids locking!)
+    if (newLevel != prevLevel) {
+        Class cls = NSClassFromString(@"SBUIFlashlightController");
+        if (cls && [cls respondsToSelector:@selector(sharedInstance)]) {
+            SBUIFlashlightController *ctrl = (SBUIFlashlightController *)[cls sharedInstance];
+            if (ctrl && [ctrl respondsToSelector:@selector(setLevel:withReason:)]) {
+                [ctrl setLevel:newLevel withReason:@"KZIsland"];
+            }
+        }
+    }
+    self.isApplyingFlashlightCommand = NO;
+    [self.pillView updateIndicatorsWithFlashlightOn:YES recording:self.screenRecording];
 }
 
 - (void)setHardwareFlashlightLevel:(NSUInteger)level {
-    float bri = (level == 0) ? 0.0f : (float)MIN(4, level) / 4.0f;
+    if (level == 0) {
+        [self forceTurnFlashlightOff];
+        return;
+    }
+    float bri = (float)MIN(4, level) / 4.0f;
     [self setHardwareFlashlightBrightness:bri level:level];
 }
 
 - (void)toggleFlashlight {
-    NSUInteger cur = [self currentFlashlightLevel];
-    [self setHardwareFlashlightLevel:(cur > 0) ? 0 : 2];
-    [self.pillView configureFlashlightLevel:self.flashlightLevel animated:YES];
+    BOOL isOn = [self isHardwareTorchActive] || ([self currentFlashlightLevel] > 0) || (self.flashlightLevel > 0);
+    if (isOn) {
+        [self forceTurnFlashlightOff];
+    } else {
+        [self setHardwareFlashlightBrightness:0.55f level:2];
+        [self.pillView configureFlashlightLevel:self.flashlightLevel animated:YES];
+    }
 }
 
 - (void)openNowPlayingApp {
@@ -1433,6 +1516,16 @@ static AVSystemController *KZSharedAVSystemController(void) {
 - (void)islandPillDidToggleFlashlight {
     [self triggerHapticMedium];
     [self toggleFlashlight];
+}
+
+- (void)islandPillDidRequestFlashlightOff {
+    [self triggerHapticMedium];
+    if ([self isHardwareTorchActive] || [self currentFlashlightLevel] > 0 || self.flashlightLevel > 0) {
+        [self forceTurnFlashlightOff];
+    } else {
+        [self setHardwareFlashlightBrightness:0.55f level:2];
+        [self.pillView configureFlashlightLevel:self.flashlightLevel animated:YES];
+    }
 }
 
 - (void)islandPillDidStartQuickTimerSeconds:(NSTimeInterval)seconds {

@@ -230,9 +230,9 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     [self.idleView addSubview:self.idleBatteryLabel];
 
     self.cameraDotView = [[UIView alloc] init];
-    self.cameraDotView.backgroundColor = [UIColor colorWithWhite:0.15 alpha:1.0];
-    self.cameraDotView.layer.borderColor = [UIColor colorWithWhite:0.35 alpha:0.65].CGColor;
-    self.cameraDotView.layer.borderWidth = 0.7;
+    self.cameraDotView.backgroundColor = [UIColor colorWithRed:0.06 green:0.09 blue:0.18 alpha:1.0];
+    self.cameraDotView.layer.borderColor = [UIColor colorWithRed:0.35 green:0.45 blue:0.65 alpha:0.60].CGColor;
+    self.cameraDotView.layer.borderWidth = 0.8;
     [self.idleView addSubview:self.cameraDotView];
 
     self.sensorDotView = [[UIView alloc] init];
@@ -585,8 +585,8 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
         case KZIslandModeActiveCall:
             return CGSizeMake(MIN(maxW, 220.0 * s), MAX(28.0, 32.0 * s));
         case KZIslandModeFlashlightCard:
-            // Full-width top dark panel matching user's reference screenshot
-            return CGSizeMake(MIN(containerWidth - 8.0, 366.0), 238.0);
+            // Sleek compact Dynamic Island flashlight card
+            return CGSizeMake(MIN(containerWidth - 20.0, 246.0), 188.0);
         case KZIslandModeTimerCompact:
             return CGSizeMake(MIN(maxW, 148.0 * s), MAX(26.0, 29.0 * s));
         case KZIslandModeTimerExpanded:
@@ -710,8 +710,9 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 
         self.idleClockLabel.hidden = !wantsClock;
         self.idleBatteryLabel.hidden = !showBat;
-        self.cameraDotView.hidden = wantsClock;
-        self.sensorDotView.hidden = !(dualCam && !wantsClock);
+        // Always keep virtual camera lens visible beside the clock!
+        self.cameraDotView.hidden = NO;
+        self.sensorDotView.hidden = !dualCam;
 
         UIColor *tint = p.albumTintEnabled ? self.accentColor : self.primaryTextColor;
         self.compactVisualizer.barColor = tint;
@@ -732,7 +733,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 - (void)updateCornerRadiusForCurrentMode {
     KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
     if (self.currentMode == KZIslandModeFlashlightCard) {
-        self.layer.cornerRadius = 40.0;
+        self.layer.cornerRadius = 34.0;
     } else if (self.currentMode == KZIslandModeExpandedMusic) {
         self.layer.cornerRadius = 30.0;
     } else if (self.currentMode == KZIslandModeTimerExpanded) {
@@ -768,28 +769,39 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.specularRimLayer.path = rimPath.CGPath;
     [CATransaction commit];
 
-    // Idle
+    // Idle: clock cleanly beside virtual camera cluster on the right
     self.idleView.frame = bounds;
-    if (!self.idleBatteryLabel.hidden) {
-        self.idleClockLabel.frame = CGRectMake(8, 0, w * 0.50, h);
-        self.idleClockLabel.textAlignment = NSTextAlignmentLeft;
-        self.idleBatteryLabel.frame = CGRectMake(w * 0.48, 0, w * 0.44, h);
-    } else {
-        self.idleClockLabel.frame = CGRectInset(bounds, 8, 0);
-        self.idleClockLabel.textAlignment = NSTextAlignmentCenter;
-    }
-    CGFloat fontSize = MAX(10.5, MIN(14.5, h * 0.54));
-    self.idleClockLabel.font = KZRoundedClockFont(fontSize, UIFontWeightSemibold);
-
-    CGFloat camSize = MAX(6.0, MIN(10.0, h * 0.40));
-    self.cameraDotView.frame = CGRectMake(w - camSize - 8.0, (h - camSize) * 0.5, camSize, camSize);
+    CGFloat camSize = MAX(8.0, MIN(11.0, h * 0.46));
+    CGFloat sensSize = MAX(6.0, MIN(8.5, h * 0.34));
+    CGFloat camRightMargin = 7.0;
+    self.cameraDotView.frame = CGRectMake(w - camSize - camRightMargin, (h - camSize) * 0.5, camSize, camSize);
     self.cameraDotView.layer.cornerRadius = camSize * 0.5;
-    CGFloat sensSize = MAX(5.0, MIN(8.0, h * 0.30));
-    self.sensorDotView.frame = CGRectMake(w - camSize - sensSize - 16.0, (h - sensSize) * 0.5, sensSize, sensSize);
-    self.sensorDotView.layer.cornerRadius = sensSize * 0.5;
-    CGFloat dotSize = 5.5;
-    self.statusDotView.frame = CGRectMake(8.0, (h - dotSize) * 0.5, dotSize, dotSize);
+
+    CGFloat reservedRight = camSize + camRightMargin + 5.0;
+    if (!self.sensorDotView.hidden) {
+        self.sensorDotView.frame = CGRectMake(CGRectGetMinX(self.cameraDotView.frame) - sensSize - 4.0, (h - sensSize) * 0.5, sensSize, sensSize);
+        self.sensorDotView.layer.cornerRadius = sensSize * 0.5;
+        reservedRight += sensSize + 5.0;
+    }
+
+    CGFloat dotSize = 5.0;
+    CGFloat leftPad = self.statusDotView.hidden ? 9.0 : 15.0;
+    self.statusDotView.frame = CGRectMake(7.0, (h - dotSize) * 0.5, dotSize, dotSize);
     self.statusDotView.layer.cornerRadius = dotSize * 0.5;
+
+    CGFloat availW = MAX(24.0, w - leftPad - reservedRight);
+    if (!self.idleBatteryLabel.hidden) {
+        CGFloat clockW = availW * 0.55;
+        self.idleClockLabel.frame = CGRectMake(leftPad, 0, clockW, h);
+        self.idleClockLabel.textAlignment = NSTextAlignmentLeft;
+        self.idleBatteryLabel.frame = CGRectMake(leftPad + clockW, 0, availW - clockW - 2.0, h);
+        self.idleBatteryLabel.textAlignment = NSTextAlignmentRight;
+    } else {
+        self.idleClockLabel.frame = CGRectMake(leftPad, 0, availW, h);
+        self.idleClockLabel.textAlignment = NSTextAlignmentLeft;
+    }
+    CGFloat fontSize = MAX(10.0, MIN(13.5, h * 0.52));
+    self.idleClockLabel.font = KZRoundedClockFont(fontSize, UIFontWeightSemibold);
 
     // Compact music
     self.compactMusicView.frame = bounds;
@@ -1143,6 +1155,9 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 }
 - (void)flashlightViewDidTogglePower {
     if ([self.delegate respondsToSelector:@selector(islandPillDidToggleFlashlight)]) [self.delegate islandPillDidToggleFlashlight];
+}
+- (void)flashlightViewDidRequestPowerOff {
+    if ([self.delegate respondsToSelector:@selector(islandPillDidRequestFlashlightOff)]) [self.delegate islandPillDidRequestFlashlightOff];
 }
 - (void)handleTimerPresetTap:(UIButton *)sender {
     if ([self.delegate respondsToSelector:@selector(islandPillDidStartQuickTimerSeconds:)]) [self.delegate islandPillDidStartQuickTimerSeconds:(NSTimeInterval)sender.tag];

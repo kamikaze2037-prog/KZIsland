@@ -121,13 +121,13 @@
 			<key>cell</key>
 			<string>PSStaticTextCell</string>
 			<key>label</key>
-			<string>Chiều rộng (pt) — Mặc định 96</string>
+			<string>Chiều rộng (pt) — Mặc định 104</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSSliderCell</string>
 			<key>default</key>
-			<real>96</real>
+			<real>104</real>
 			<key>defaults</key>
 			<string>com.kz.kzisland</string>
 			<key>key</key>

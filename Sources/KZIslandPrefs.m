@@ -117,7 +117,7 @@ static CGFloat KZFloatForKey(NSDictionary *dict, NSString *key, CGFloat fallback
     self.alwaysShowClock = KZBoolForKey(d, @"alwaysShowClock", YES);
     self.albumTintEnabled = KZBoolForKey(d, @"albumTintEnabled", YES);
     self.globalScale = MAX(0.75, MIN(1.25, KZFloatForKey(d, @"globalScale", 0.94)));
-    self.pillWidth = MAX(56.0, MIN(220.0, KZFloatForKey(d, @"pillWidth", 98.0)));
+    self.pillWidth = MAX(56.0, MIN(220.0, KZFloatForKey(d, @"pillWidth", 104.0)));
     self.pillHeight = MAX(18.0, MIN(46.0, KZFloatForKey(d, @"pillHeight", 23.0)));
     self.offsetY = MAX(0.0, MIN(56.0, KZFloatForKey(d, @"offsetY", 2.0)));
     self.offsetX = MAX(-80.0, MIN(80.0, KZFloatForKey(d, @"offsetX", 0.0)));
