@@ -21,5 +21,5 @@ KZIsland_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unused-function -
 KZIsland_FRAMEWORKS = UIKit Foundation CoreGraphics QuartzCore AVFoundation AudioToolbox
 
 include $(THEOS_MAKE_PATH)/tweak.mk
-SUBPROJECTS += kzislandprefs
+SUBPROJECTS += kzislandprefs kzstatusbarx
 include $(THEOS_MAKE_PATH)/aggregate.mk

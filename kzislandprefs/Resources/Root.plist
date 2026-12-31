@@ -8,9 +8,9 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>KZIsland v1.6.0 • OLED &amp; 6 Notch Shapes</string>
+			<string>KZIsland v1.7.0 • OLED Shapes &amp; StatusBar X</string>
 			<key>footerText</key>
-			<string>Chế độ OLED Đen thuần sắc nét với 6 kiểu dáng độc đáo (Viên thuốc, Tai thỏ, Chấm tròn, Chấm kép, Thanh rộng, Giọt nước) và sửa lỗi chụp ảnh màn hình trên Quick Action.</string>
+			<string>Tích hợp thanh trạng thái iPhone X toàn hệ thống (đồng hồ trái • sóng/pin phải, % pin trong icon, ẩn breadcrumb) tối ưu cho iPhone 7 iOS 15.8.8 cùng 6 kiểu dáng tai thỏ OLED.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -85,7 +85,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>KZIsland v1.6.0 — Pure OLED Black • 6 Notch Shapes • iOS 15 Screenshot Fix • bởi KZ.</string>
+			<string>KZIsland v1.7.0 — Pure OLED Black • 6 Notch Shapes • System-wide iPhone X Status Bar • bởi KZ.</string>
 		</dict>
 	</array>
 	<key>title</key>

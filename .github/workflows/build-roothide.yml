@@ -53,6 +53,7 @@ jobs:
           DEB=$(ls packages/*.deb | head -n 1)
           echo "Built: $DEB"
           lipo -info .theos/obj/KZIsland.dylib || true
+          lipo -info .theos/obj/KZStatusBarX.dylib || true
           lipo -info .theos/obj/KZIslandPrefs.bundle/KZIslandPrefs || true
           echo "deb_name=$(basename "$DEB")" >> "$GITHUB_ENV"
           echo "version=$(sed -n 's/^Version: //p' control)" >> "$GITHUB_ENV"
