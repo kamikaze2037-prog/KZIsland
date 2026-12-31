@@ -275,6 +275,11 @@ static AVSystemController *KZSharedAVSystemController(void) {
     self.launchTime = CACurrentMediaTime();
 
     dispatch_async(dispatch_get_main_queue(), ^{
+        [self.noticeDismissTimer invalidate];
+        self.noticeDismissTimer = nil;
+        self.showingTransient = NO;
+        self.overlayCardMode = KZIslandModeIdle;
+
         [self setupWindow];
         [self setupGestures];
         [self registerObservers];
@@ -951,10 +956,11 @@ static AVSystemController *KZSharedAVSystemController(void) {
 #pragma mark - Transient Notices
 
 - (void)showTransientMode:(KZIslandMode)mode duration:(NSTimeInterval)duration {
+    if (!self.started || !self.pillView || !self.window) return;
     if (![KZIslandPrefs sharedPrefs].enabled) return;
     if (self.isLocked && ![KZIslandPrefs sharedPrefs].showOnLockScreen) return;
     if (self.isLandscape && [KZIslandPrefs sharedPrefs].hideInLandscape) return;
-    if (mode != KZIslandModeIncomingCall && self.launchTime > 0 && (CACurrentMediaTime() - self.launchTime) < 2.5) {
+    if (mode != KZIslandModeIncomingCall && (CACurrentMediaTime() - self.launchTime) < 4.0) {
         return;
     }
 
