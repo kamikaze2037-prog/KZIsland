@@ -850,7 +850,7 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
 - (NSUInteger)currentFlashlightLevel {
     Class cls = NSClassFromString(@"SBUIFlashlightController");
     if (!cls || ![cls respondsToSelector:@selector(sharedInstance)]) return 0;
-    id ctrl = [cls sharedInstance];
+    SBUIFlashlightController *ctrl = (SBUIFlashlightController *)[cls sharedInstance];
     if (!ctrl || ![ctrl respondsToSelector:@selector(level)]) return 0;
     return [ctrl level];
 }
@@ -858,7 +858,7 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
 - (void)toggleFlashlight {
     Class cls = NSClassFromString(@"SBUIFlashlightController");
     if (!cls || ![cls respondsToSelector:@selector(sharedInstance)]) return;
-    id ctrl = [cls sharedInstance];
+    SBUIFlashlightController *ctrl = (SBUIFlashlightController *)[cls sharedInstance];
     if (!ctrl) return;
 
     NSUInteger cur = [ctrl respondsToSelector:@selector(level)] ? [ctrl level] : 0;
