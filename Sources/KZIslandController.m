@@ -99,7 +99,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
 
 @property (nonatomic, assign) BOOL showingTransient;
 @property (nonatomic, assign) KZIslandMode transientMode;
-@property (nonatomic, copy) NSString *lastNotifBundleID;
+@property (nonatomic, assign) NSTimeInterval lastRingerEventTime;
 @property (nonatomic, assign) float lastVolume;
 @property (nonatomic, assign) BOOL hasRecordedVolume;
 @property (nonatomic, assign) float lastBrightness;
@@ -174,7 +174,8 @@ static AVSystemController *KZSharedAVSystemController(void) {
 
     self.window.frame = [UIScreen mainScreen].bounds;
     self.window.backgroundColor = [UIColor clearColor];
-    self.window.windowLevel = UIWindowLevelStatusBar + 100.0;
+    // Stay reliably above Lock Screen CoverSheet on iOS 15.8.8
+    self.window.windowLevel = UIWindowLevelAlert + 500.0;
     self.window.passThroughEnabled = YES;
 
     self.rootVC = [[KZIslandRootViewController alloc] init];
@@ -315,6 +316,11 @@ static AVSystemController *KZSharedAVSystemController(void) {
 }
 
 - (void)refreshSystemStates {
+    Class lsCls = NSClassFromString(@"SBLockScreenManager");
+    if (lsCls && [lsCls respondsToSelector:@selector(sharedInstance)]) {
+        SBLockScreenManager *lsm = (SBLockScreenManager *)[lsCls sharedInstance];
+        if (lsm && [lsm respondsToSelector:@selector(isUILocked)]) self.isLocked = [lsm isUILocked];
+    }
     self.screenRecording = [UIScreen mainScreen].isCaptured;
     self.flashlightLevel = [self currentFlashlightLevel];
     [self.pillView updateIndicatorsWithFlashlightOn:(self.flashlightLevel > 0) recording:self.screenRecording];
@@ -464,7 +470,8 @@ static AVSystemController *KZSharedAVSystemController(void) {
 
     CGFloat x = (CGRectGetWidth(bounds) - size.width) * 0.5 + p.offsetX;
     x = MAX(6.0, MIN(CGRectGetWidth(bounds) - size.width - 6.0, x));
-    CGRect targetFrame = CGRectMake(x, p.offsetY, size.width, size.height);
+    CGFloat targetY = (mode == KZIslandModeFlashlightCard) ? 0.0 : p.offsetY;
+    CGRect targetFrame = CGRectMake(x, targetY, size.width, size.height);
 
     BOOL hideIdle = (mode == KZIslandModeIdle && (p.idleStyle == KZIslandIdleStyleAutoHide || self.isTempDismissed));
     CGFloat targetAlpha = hideIdle ? 0.0 : 1.0;
@@ -770,6 +777,9 @@ static AVSystemController *KZSharedAVSystemController(void) {
 }
 
 - (void)handleRingerMuted:(BOOL)muted {
+    NSTimeInterval now = CACurrentMediaTime();
+    if (muted == self.lastMuted && (now - self.lastRingerEventTime) < 0.35) return;
+    self.lastRingerEventTime = now;
     self.lastMuted = muted;
     dispatch_async(dispatch_get_main_queue(), ^{
         if (![KZIslandPrefs sharedPrefs].ringerNoticeEnabled) return;
@@ -909,23 +919,6 @@ static AVSystemController *KZSharedAVSystemController(void) {
     });
 }
 
-- (void)handleNotificationWithAppID:(NSString *)bundleID
-                              title:(NSString *)title
-                               body:(NSString *)body
-                               icon:(UIImage *)icon {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (![KZIslandPrefs sharedPrefs].notificationPeekEnabled) return;
-        if (!title.length && !body.length) return;
-        self.lastNotifBundleID = bundleID;
-        UIImage *resolvedIcon = icon;
-        if (!resolvedIcon && bundleID.length > 0 && [UIImage respondsToSelector:@selector(_applicationIconImageForBundleIdentifier:format:scale:)]) {
-            resolvedIcon = [UIImage _applicationIconImageForBundleIdentifier:bundleID format:0 scale:[UIScreen mainScreen].scale];
-        }
-        [self.pillView configureNotificationWithAppIcon:resolvedIcon title:title body:body];
-        [self showTransientMode:KZIslandModeNotificationPeek duration:[KZIslandPrefs sharedPrefs].noticeDuration + 0.8];
-    });
-}
-
 - (void)checkActiveCall {
     if (![KZIslandPrefs sharedPrefs].callIndicatorEnabled) {
         if (self.hasActiveCall) {
@@ -963,6 +956,11 @@ static AVSystemController *KZSharedAVSystemController(void) {
     return p.enabled && p.volumeHUDEnabled && p.hideStockVolumeHUD;
 }
 
+- (BOOL)shouldSuppressStockRingerHUD {
+    KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
+    return p.enabled && p.ringerNoticeEnabled && p.hideStockRingerHUD;
+}
+
 #pragma mark - Actions & Gestures
 
 - (void)toggleExpanded {
@@ -989,12 +987,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
             }
             break;
         case KZIslandGestureActionOpenApp:
-            if (self.lastNotifBundleID.length > 0 && self.showingTransient && self.transientMode == KZIslandModeNotificationPeek) {
-                [self launchApp:self.lastNotifBundleID];
-                [self dismissTransient];
-            } else {
-                [self openNowPlayingApp];
-            }
+            [self openNowPlayingApp];
             break;
         case KZIslandGestureActionToggleFlashlight:
             [self toggleFlashlight];
@@ -1032,10 +1025,6 @@ static AVSystemController *KZSharedAVSystemController(void) {
 
 - (void)handleSingleTap {
     if (self.showingTransient) {
-        if (self.transientMode == KZIslandModeNotificationPeek && self.lastNotifBundleID.length > 0) {
-            [self triggerHapticLight];
-            [self launchApp:self.lastNotifBundleID];
-        }
         [self dismissTransient];
         return;
     }

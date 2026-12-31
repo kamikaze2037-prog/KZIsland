@@ -7,7 +7,6 @@ typedef NS_ENUM(NSInteger, KZIslandMode) {
     KZIslandModeNotice,
     KZIslandModeVolumeHUD,
     KZIslandModeBrightnessHUD,
-    KZIslandModeNotificationPeek,
     KZIslandModeActiveCall,
     KZIslandModeFlashlightCard,
     KZIslandModeTimerCompact,
@@ -58,10 +57,6 @@ typedef NS_ENUM(NSInteger, KZIslandMode) {
 
 - (void)configureVolume:(float)volume muted:(BOOL)muted;
 - (void)configureBrightness:(float)brightness;
-
-- (void)configureNotificationWithAppIcon:(UIImage *)icon
-                                   title:(NSString *)title
-                                    body:(NSString *)body;
 
 - (void)configureActiveCallWithName:(NSString *)name durationText:(NSString *)durationText;
 - (void)configureFlashlightLevel:(NSUInteger)level animated:(BOOL)animated;

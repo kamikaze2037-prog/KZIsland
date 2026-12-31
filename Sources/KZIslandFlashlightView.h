@@ -9,6 +9,7 @@
 
 @property (nonatomic, weak) id<KZIslandFlashlightViewDelegate> delegate;
 @property (nonatomic, assign, readonly) NSUInteger level; // 0..4
+@property (nonatomic, assign, readonly) NSInteger colorIndex; // 0=WarmWhite, 1=Amber, 2=SoftGold
 
 - (void)updateWithLevel:(NSUInteger)level animated:(BOOL)animated;
 

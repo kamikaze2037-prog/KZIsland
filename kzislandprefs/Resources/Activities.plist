@@ -186,6 +186,20 @@
 			<key>defaults</key>
 			<string>com.kz.kzisland</string>
 			<key>key</key>
+			<string>hideStockRingerHUD</string>
+			<key>label</key>
+			<string>Ẩn thông báo im lặng gốc của iOS</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
 			<string>airplaneNoticeEnabled</string>
 			<key>label</key>
 			<string>Chế độ máy bay</string>
@@ -259,20 +273,6 @@
 			<string>callIndicatorEnabled</string>
 			<key>label</key>
 			<string>Cuộc gọi đang diễn ra</string>
-			<key>PostNotification</key>
-			<string>com.kz.kzisland/ReloadPrefs</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>default</key>
-			<true/>
-			<key>defaults</key>
-			<string>com.kz.kzisland</string>
-			<key>key</key>
-			<string>notificationPeekEnabled</string>
-			<key>label</key>
-			<string>Xem nhanh thông báo ứng dụng</string>
 			<key>PostNotification</key>
 			<string>com.kz.kzisland/ReloadPrefs</string>
 		</dict>

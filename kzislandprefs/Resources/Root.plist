@@ -8,9 +8,9 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>KZIsland v1.1.0 • iOS 26 Edition</string>
+			<string>KZIsland v1.2.0 • iOS 26 Edition</string>
 			<key>footerText</key>
-			<string>Mọi thay đổi áp dụng ngay lập tức. Đã sửa lỗi Volume HUD, chống nhấp nháy nhạc và tối ưu kích thước nhỏ gọn cho iPhone 7 (iOS 15.8.8 • RootHide).</string>
+			<string>Đồng hồ SF Rounded trên mọi kiểu giao diện, đèn pin chùm sáng đa sắc, ẩn thông báo im lặng gốc, sửa hẹn giờ &amp; màn hình khoá.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -85,7 +85,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>KZIsland v1.1.0 — Liquid Glass, Flashlight Beam, Live Timer, Split Bubble, Volume/Brightness HUD • bởi KZ.</string>
+			<string>KZIsland v1.2.0 — SF Rounded Clock, Chromatic Flashlight, Live Timer, Hide Stock Ringer • bởi KZ.</string>
 		</dict>
 	</array>
 	<key>title</key>

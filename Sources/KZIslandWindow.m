@@ -1,6 +1,11 @@
 #import "KZIslandWindow.h"
+#import "KZIslandPrefs.h"
 
 @implementation KZIslandRootViewController
+
+- (BOOL)_canShowWhileLocked {
+    return [KZIslandPrefs sharedPrefs].showOnLockScreen;
+}
 
 - (BOOL)shouldAutorotate { return YES; }
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations { return UIInterfaceOrientationMaskAll; }

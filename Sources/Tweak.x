@@ -55,7 +55,7 @@ static void KZToggleExpandCallback(CFNotificationCenterRef center,
 
 %end
 
-#pragma mark - Ringer / Mute Switch
+#pragma mark - Ringer / Mute Switch (Suppress Stock HUD, Keep Dynamic Island)
 
 %hook SBRingerControl
 
@@ -67,6 +67,78 @@ static void KZToggleExpandCallback(CFNotificationCenterRef center,
     %orig;
     if (prev != muted) {
         [[KZIslandController sharedInstance] handleRingerMuted:muted];
+    }
+}
+
+- (void)setRingerMuted:(BOOL)muted withFeedback:(BOOL)feedback reason:(id)reason clientType:(unsigned int)clientType {
+    BOOL prev = NO;
+    if ([self respondsToSelector:@selector(isRingerMuted)]) {
+        prev = [self isRingerMuted];
+    }
+    %orig;
+    if (prev != muted) {
+        [[KZIslandController sharedInstance] handleRingerMuted:muted];
+    }
+}
+
+- (void)activateRingerHUD:(int)arg1 withInitialVolume:(float)arg2 fromSource:(unsigned long long)arg3 {
+    if ([[KZIslandController sharedInstance] shouldSuppressStockRingerHUD]) {
+        BOOL muted = [self respondsToSelector:@selector(isRingerMuted)] ? [self isRingerMuted] : (arg1 == 0);
+        [[KZIslandController sharedInstance] handleRingerMuted:muted];
+        return;
+    }
+    %orig;
+}
+
+- (void)activateRingerHUDForVolume:(float)arg1 withReason:(id)arg2 {
+    if ([[KZIslandController sharedInstance] shouldSuppressStockRingerHUD]) {
+        BOOL muted = [self respondsToSelector:@selector(isRingerMuted)] ? [self isRingerMuted] : NO;
+        [[KZIslandController sharedInstance] handleRingerMuted:muted];
+        return;
+    }
+    %orig;
+}
+
+%end
+
+%hook SBRingerHUDViewController
+
+- (void)presentForMuteSwitch:(BOOL)mute {
+    if ([[KZIslandController sharedInstance] shouldSuppressStockRingerHUD]) {
+        [[KZIslandController sharedInstance] handleRingerMuted:mute];
+        return;
+    }
+    %orig;
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    %orig;
+    if ([[KZIslandController sharedInstance] shouldSuppressStockRingerHUD]) {
+        self.view.hidden = YES;
+        self.view.alpha = 0.0;
+    } else {
+        self.view.hidden = NO;
+        self.view.alpha = 1.0;
+    }
+}
+
+%end
+
+%hook SBRingerPillView
+
+- (void)didMoveToWindow {
+    %orig;
+    if ([[KZIslandController sharedInstance] shouldSuppressStockRingerHUD]) {
+        self.hidden = YES;
+        self.alpha = 0.0;
+    }
+}
+
+- (void)layoutSubviews {
+    %orig;
+    if ([[KZIslandController sharedInstance] shouldSuppressStockRingerHUD]) {
+        self.hidden = YES;
+        self.alpha = 0.0;
     }
 }
 
@@ -189,30 +261,6 @@ static void KZToggleExpandCallback(CFNotificationCenterRef center,
         self.view.hidden = NO;
         self.view.alpha = 1.0;
     }
-}
-
-%end
-
-#pragma mark - Lightweight Notification Peek
-
-%hook NCNotificationDispatcher
-
-- (void)postNotificationWithRequest:(NCNotificationRequest *)request {
-    %orig;
-    if (!request || ![request respondsToSelector:@selector(content)]) return;
-    NCNotificationContent *content = request.content;
-    if (!content) return;
-
-    NSString *bundleID = [request respondsToSelector:@selector(sectionIdentifier)] ? request.sectionIdentifier : nil;
-    NSString *title = ([content respondsToSelector:@selector(title)] ? content.title : nil)
-                      ?: ([content respondsToSelector:@selector(header)] ? content.header : nil);
-    NSString *body = [content respondsToSelector:@selector(message)] ? content.message : nil;
-    UIImage *icon = [content respondsToSelector:@selector(icon)] ? content.icon : nil;
-
-    [[KZIslandController sharedInstance] handleNotificationWithAppID:bundleID
-                                                               title:title
-                                                                body:body
-                                                                icon:icon];
 }
 
 %end

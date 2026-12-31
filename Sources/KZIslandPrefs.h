@@ -42,6 +42,7 @@ typedef NS_ENUM(NSInteger, KZIslandGestureAction) {
 // Appearance & Styles
 @property (nonatomic, assign, readonly) KZIslandVisualStyle visualStyle;
 @property (nonatomic, assign, readonly) KZIslandIdleStyle idleStyle;
+@property (nonatomic, assign, readonly) BOOL alwaysShowClock;
 @property (nonatomic, assign, readonly) BOOL albumTintEnabled;
 @property (nonatomic, assign, readonly) CGFloat globalScale;
 @property (nonatomic, assign, readonly) CGFloat pillWidth;
@@ -68,12 +69,12 @@ typedef NS_ENUM(NSInteger, KZIslandGestureAction) {
 @property (nonatomic, assign, readonly) BOOL lowBatteryNoticeEnabled;
 @property (nonatomic, assign, readonly) BOOL lowPowerNoticeEnabled;
 @property (nonatomic, assign, readonly) BOOL ringerNoticeEnabled;
+@property (nonatomic, assign, readonly) BOOL hideStockRingerHUD;
 @property (nonatomic, assign, readonly) BOOL airplaneNoticeEnabled;
 @property (nonatomic, assign, readonly) BOOL focusNoticeEnabled;
 @property (nonatomic, assign, readonly) BOOL audioRouteNoticeEnabled;
 @property (nonatomic, assign, readonly) BOOL screenRecordingIndicatorEnabled;
 @property (nonatomic, assign, readonly) BOOL callIndicatorEnabled;
-@property (nonatomic, assign, readonly) BOOL notificationPeekEnabled;
 @property (nonatomic, assign, readonly) BOOL touchIDNoticeEnabled;
 @property (nonatomic, assign, readonly) BOOL clipboardNoticeEnabled;
 @property (nonatomic, assign, readonly) NSTimeInterval noticeDuration;

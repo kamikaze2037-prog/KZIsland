@@ -3,6 +3,22 @@
 #import "KZIslandAudioVisualizer.h"
 #import "KZIslandFlashlightView.h"
 
+static UIFont *KZRoundedClockFont(CGFloat size, UIFontWeight weight) {
+    UIFont *base = [UIFont systemFontOfSize:size weight:weight];
+    UIFontDescriptor *desc = [base.fontDescriptor fontDescriptorWithDesign:UIFontDescriptorSystemDesignRounded];
+    if (!desc) {
+        return [UIFont monospacedDigitSystemFontOfSize:size weight:weight];
+    }
+    NSDictionary *feature = @{
+        UIFontFeatureTypeIdentifierKey: @(6),      // kNumberSpacingType
+        UIFontFeatureSelectorIdentifierKey: @(0),  // kMonospacedNumbersSelector
+    };
+    desc = [desc fontDescriptorByAddingAttributes:@{
+        UIFontDescriptorFeatureSettingsAttribute: @[feature]
+    }];
+    return [UIFont fontWithDescriptor:desc size:size];
+}
+
 static UIColor *KZDominantColorFromImage(UIImage *image) {
     if (!image || !image.CGImage) {
         return [UIColor colorWithRed:0.35 green:0.78 blue:1.0 alpha:1.0];
@@ -88,27 +104,22 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 @property (nonatomic, strong) UIProgressView *brightnessProgressView;
 @property (nonatomic, strong) UILabel *brightnessPercentLabel;
 
-// Notification Peek
-@property (nonatomic, strong) UIView *notificationView;
-@property (nonatomic, strong) UIImageView *notifIconView;
-@property (nonatomic, strong) UILabel *notifTitleLabel;
-@property (nonatomic, strong) UILabel *notifBodyLabel;
-
 // Call pill
 @property (nonatomic, strong) UIView *callView;
 @property (nonatomic, strong) UIImageView *callIconView;
 @property (nonatomic, strong) UILabel *callNameLabel;
 @property (nonatomic, strong) UILabel *callTimerLabel;
 
-// iOS 26 Flashlight Beam Card
+// Flashlight panel matching reference screenshot
 @property (nonatomic, strong) KZIslandFlashlightView *flashlightView;
 
-// Timer Compact & Expanded
+// Timer Compact & Expanded (optimized zero-overlap layout)
 @property (nonatomic, strong) UIView *timerCompactView;
 @property (nonatomic, strong) UIImageView *timerCompactIcon;
 @property (nonatomic, strong) UILabel *timerCompactLabel;
 
 @property (nonatomic, strong) UIView *timerExpandedView;
+@property (nonatomic, strong) UIImageView *timerHeaderIcon;
 @property (nonatomic, strong) UILabel *timerTitleLabel;
 @property (nonatomic, strong) UILabel *timerBigLabel;
 @property (nonatomic, strong) UIProgressView *timerProgressBar;
@@ -152,7 +163,6 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
         [self setupNoticeView];
         [self setupVolumeView];
         [self setupBrightnessView];
-        [self setupNotificationView];
         [self setupCallView];
         [self setupFlashlightView];
         [self setupTimerViews];
@@ -175,7 +185,6 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.solidBackgroundView.userInteractionEnabled = NO;
     [self addSubview:self.solidBackgroundView];
 
-    // Subtle Liquid Glass specular sheen at top edge
     self.liquidSheenLayer = [CAGradientLayer layer];
     self.liquidSheenLayer.startPoint = CGPointMake(0.5, 0.0);
     self.liquidSheenLayer.endPoint = CGPointMake(0.5, 1.0);
@@ -202,16 +211,20 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     [self.contentContainer addSubview:self.idleView];
 
     self.idleClockLabel = [[UILabel alloc] init];
-    self.idleClockLabel.font = [UIFont monospacedDigitSystemFontOfSize:11.5 weight:UIFontWeightSemibold];
+    self.idleClockLabel.font = KZRoundedClockFont(12.5, UIFontWeightSemibold);
     self.idleClockLabel.textColor = [UIColor whiteColor];
     self.idleClockLabel.textAlignment = NSTextAlignmentCenter;
+    self.idleClockLabel.adjustsFontSizeToFitWidth = YES;
+    self.idleClockLabel.minimumScaleFactor = 0.72;
     self.idleClockLabel.text = @"00:00";
     [self.idleView addSubview:self.idleClockLabel];
 
     self.idleBatteryLabel = [[UILabel alloc] init];
-    self.idleBatteryLabel.font = [UIFont monospacedDigitSystemFontOfSize:10.5 weight:UIFontWeightSemibold];
+    self.idleBatteryLabel.font = KZRoundedClockFont(10.5, UIFontWeightSemibold);
     self.idleBatteryLabel.textColor = [UIColor systemGreenColor];
     self.idleBatteryLabel.textAlignment = NSTextAlignmentRight;
+    self.idleBatteryLabel.adjustsFontSizeToFitWidth = YES;
+    self.idleBatteryLabel.minimumScaleFactor = 0.75;
     self.idleBatteryLabel.hidden = YES;
     [self.idleView addSubview:self.idleBatteryLabel];
 
@@ -288,13 +301,13 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     [self.expandedMusicView addSubview:self.expandedVisualizer];
 
     self.elapsedLabel = [[UILabel alloc] init];
-    self.elapsedLabel.font = [UIFont monospacedDigitSystemFontOfSize:10 weight:UIFontWeightMedium];
+    self.elapsedLabel.font = KZRoundedClockFont(10, UIFontWeightMedium);
     self.elapsedLabel.textColor = [UIColor colorWithWhite:0.70 alpha:1.0];
     self.elapsedLabel.text = @"0:00";
     [self.expandedMusicView addSubview:self.elapsedLabel];
 
     self.remainingLabel = [[UILabel alloc] init];
-    self.remainingLabel.font = [UIFont monospacedDigitSystemFontOfSize:10 weight:UIFontWeightMedium];
+    self.remainingLabel.font = KZRoundedClockFont(10, UIFontWeightMedium);
     self.remainingLabel.textColor = [UIColor colorWithWhite:0.70 alpha:1.0];
     self.remainingLabel.textAlignment = NSTextAlignmentRight;
     self.remainingLabel.text = @"-0:00";
@@ -343,7 +356,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     [self.noticeView addSubview:self.noticeTitleLabel];
 
     self.noticeSubtitleLabel = [[UILabel alloc] init];
-    self.noticeSubtitleLabel.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightSemibold];
+    self.noticeSubtitleLabel.font = KZRoundedClockFont(12, UIFontWeightSemibold);
     self.noticeSubtitleLabel.textAlignment = NSTextAlignmentRight;
     [self.noticeView addSubview:self.noticeSubtitleLabel];
 }
@@ -365,12 +378,11 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     [self.volumeView addSubview:self.volumeProgressView];
 
     self.volumePercentLabel = [[UILabel alloc] init];
-    self.volumePercentLabel.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightSemibold];
+    self.volumePercentLabel.font = KZRoundedClockFont(11, UIFontWeightSemibold);
     self.volumePercentLabel.textAlignment = NSTextAlignmentRight;
     [self.volumeView addSubview:self.volumePercentLabel];
 
-    UIPanGestureRecognizer *volPan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleVolumePan:)];
-    [self.volumeView addGestureRecognizer:volPan];
+    [self.volumeView addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleVolumePan:)]];
 }
 
 - (void)setupBrightnessView {
@@ -391,36 +403,11 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     [self.brightnessView addSubview:self.brightnessProgressView];
 
     self.brightnessPercentLabel = [[UILabel alloc] init];
-    self.brightnessPercentLabel.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightSemibold];
+    self.brightnessPercentLabel.font = KZRoundedClockFont(11, UIFontWeightSemibold);
     self.brightnessPercentLabel.textAlignment = NSTextAlignmentRight;
     [self.brightnessView addSubview:self.brightnessPercentLabel];
 
-    UIPanGestureRecognizer *briPan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleBrightnessPan:)];
-    [self.brightnessView addGestureRecognizer:briPan];
-}
-
-- (void)setupNotificationView {
-    self.notificationView = [[UIView alloc] init];
-    [self.contentContainer addSubview:self.notificationView];
-
-    self.notifIconView = [[UIImageView alloc] init];
-    self.notifIconView.contentMode = UIViewContentModeScaleAspectFill;
-    self.notifIconView.clipsToBounds = YES;
-    self.notifIconView.layer.cornerRadius = 9.0;
-    self.notifIconView.layer.cornerCurve = kCACornerCurveContinuous;
-    self.notifIconView.backgroundColor = [UIColor colorWithWhite:0.2 alpha:1.0];
-    [self.notificationView addSubview:self.notifIconView];
-
-    self.notifTitleLabel = [[UILabel alloc] init];
-    self.notifTitleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
-    self.notifTitleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
-    [self.notificationView addSubview:self.notifTitleLabel];
-
-    self.notifBodyLabel = [[UILabel alloc] init];
-    self.notifBodyLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightRegular];
-    self.notifBodyLabel.numberOfLines = 2;
-    self.notifBodyLabel.lineBreakMode = NSLineBreakByTruncatingTail;
-    [self.notificationView addSubview:self.notifBodyLabel];
+    [self.brightnessView addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleBrightnessPan:)]];
 }
 
 - (void)setupCallView {
@@ -438,7 +425,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     [self.callView addSubview:self.callNameLabel];
 
     self.callTimerLabel = [[UILabel alloc] init];
-    self.callTimerLabel.font = [UIFont monospacedDigitSystemFontOfSize:11.5 weight:UIFontWeightSemibold];
+    self.callTimerLabel.font = KZRoundedClockFont(11.5, UIFontWeightSemibold);
     self.callTimerLabel.textColor = [UIColor systemGreenColor];
     self.callTimerLabel.textAlignment = NSTextAlignmentRight;
     [self.callView addSubview:self.callTimerLabel];
@@ -461,23 +448,29 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     [self.timerCompactView addSubview:self.timerCompactIcon];
 
     self.timerCompactLabel = [[UILabel alloc] init];
-    self.timerCompactLabel.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightSemibold];
+    self.timerCompactLabel.font = KZRoundedClockFont(12.5, UIFontWeightSemibold);
     self.timerCompactLabel.textColor = [UIColor systemOrangeColor];
     self.timerCompactLabel.textAlignment = NSTextAlignmentRight;
     [self.timerCompactView addSubview:self.timerCompactLabel];
 
-    // Expanded timer card
+    // Expanded timer card (4 clean non-overlapping rows)
     self.timerExpandedView = [[UIView alloc] init];
     [self.contentContainer addSubview:self.timerExpandedView];
 
+    UIImageSymbolConfiguration *hdrCfg = [UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightSemibold];
+    self.timerHeaderIcon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"timer" withConfiguration:hdrCfg]];
+    self.timerHeaderIcon.tintColor = [UIColor systemOrangeColor];
+    self.timerHeaderIcon.contentMode = UIViewContentModeScaleAspectFit;
+    [self.timerExpandedView addSubview:self.timerHeaderIcon];
+
     self.timerTitleLabel = [[UILabel alloc] init];
-    self.timerTitleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
+    self.timerTitleLabel.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightSemibold];
     self.timerTitleLabel.textColor = [UIColor systemOrangeColor];
     self.timerTitleLabel.text = @"Hẹn giờ nhanh";
     [self.timerExpandedView addSubview:self.timerTitleLabel];
 
     self.timerBigLabel = [[UILabel alloc] init];
-    self.timerBigLabel.font = [UIFont monospacedDigitSystemFontOfSize:28 weight:UIFontWeightLight];
+    self.timerBigLabel.font = KZRoundedClockFont(27, UIFontWeightSemibold);
     self.timerBigLabel.textColor = [UIColor whiteColor];
     self.timerBigLabel.textAlignment = NSTextAlignmentRight;
     self.timerBigLabel.text = @"00:00";
@@ -486,22 +479,26 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.timerProgressBar = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleDefault];
     self.timerProgressBar.trackTintColor = [UIColor colorWithWhite:1.0 alpha:0.18];
     self.timerProgressBar.progressTintColor = [UIColor systemOrangeColor];
-    self.timerProgressBar.layer.cornerRadius = 2.0;
+    self.timerProgressBar.layer.cornerRadius = 2.5;
     self.timerProgressBar.clipsToBounds = YES;
     [self.timerExpandedView addSubview:self.timerProgressBar];
 
     self.timerPauseButton = [UIButton buttonWithType:UIButtonTypeSystem];
     self.timerPauseButton.backgroundColor = [UIColor colorWithRed:1.0 green:0.62 blue:0.04 alpha:0.24];
     self.timerPauseButton.tintColor = [UIColor systemOrangeColor];
-    self.timerPauseButton.layer.cornerRadius = 16.0;
+    self.timerPauseButton.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
+    self.timerPauseButton.layer.cornerRadius = 17.0;
+    [self.timerPauseButton setTitle:@" Tạm dừng" forState:UIControlStateNormal];
     [self.timerPauseButton setImage:[UIImage systemImageNamed:@"pause.fill"] forState:UIControlStateNormal];
     [self.timerPauseButton addTarget:self action:@selector(handleTimerPauseTap) forControlEvents:UIControlEventTouchUpInside];
     [self.timerExpandedView addSubview:self.timerPauseButton];
 
     self.timerCancelButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    self.timerCancelButton.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.14];
+    self.timerCancelButton.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.15];
     self.timerCancelButton.tintColor = [UIColor whiteColor];
-    self.timerCancelButton.layer.cornerRadius = 16.0;
+    self.timerCancelButton.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
+    self.timerCancelButton.layer.cornerRadius = 17.0;
+    [self.timerCancelButton setTitle:@" Huỷ" forState:UIControlStateNormal];
     [self.timerCancelButton setImage:[UIImage systemImageNamed:@"xmark"] forState:UIControlStateNormal];
     [self.timerCancelButton addTarget:self action:@selector(handleTimerCancelTap) forControlEvents:UIControlEventTouchUpInside];
     [self.timerExpandedView addSubview:self.timerCancelButton];
@@ -512,10 +509,10 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     for (NSUInteger i = 0; i < labels.count; i++) {
         UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
         [b setTitle:labels[i] forState:UIControlStateNormal];
-        b.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+        b.titleLabel.font = KZRoundedClockFont(12.5, UIFontWeightSemibold);
         b.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.14];
         [b setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-        b.layer.cornerRadius = 12.0;
+        b.layer.cornerRadius = 14.0;
         b.tag = [tags[i] integerValue];
         [b addTarget:self action:@selector(handleTimerPresetTap:) forControlEvents:UIControlEventTouchUpInside];
         [presetBtns addObject:b];
@@ -556,7 +553,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 - (CGSize)desiredSizeForMode:(KZIslandMode)mode containerWidth:(CGFloat)containerWidth {
     KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
     CGFloat s = p.globalScale;
-    CGFloat maxW = MAX(200.0, containerWidth - 18.0);
+    CGFloat maxW = MAX(200.0, containerWidth - 16.0);
 
     switch (mode) {
         case KZIslandModeIdle:
@@ -564,24 +561,24 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
         case KZIslandModeCompactMusic:
             return CGSizeMake(MIN(maxW, MAX(124.0, (p.pillWidth + 52.0) * s)), MAX(24.0, (p.pillHeight + 4.0) * s));
         case KZIslandModeExpandedMusic:
-            return CGSizeMake(MIN(maxW, 336.0 * s), MAX(130.0, 148.0 * s));
+            return CGSizeMake(MIN(maxW, 338.0 * s), MAX(134.0, 150.0 * s));
         case KZIslandModeNotice:
             return CGSizeMake(MIN(maxW, 224.0 * s), MAX(28.0, 32.0 * s));
         case KZIslandModeVolumeHUD:
         case KZIslandModeBrightnessHUD:
-            return CGSizeMake(MIN(maxW, 214.0 * s), MAX(28.0, 32.0 * s));
-        case KZIslandModeNotificationPeek:
-            return CGSizeMake(MIN(maxW, 338.0 * s), MAX(56.0, 66.0 * s));
+            return CGSizeMake(MIN(maxW, 216.0 * s), MAX(28.0, 32.0 * s));
         case KZIslandModeActiveCall:
-            return CGSizeMake(MIN(maxW, 218.0 * s), MAX(28.0, 32.0 * s));
+            return CGSizeMake(MIN(maxW, 220.0 * s), MAX(28.0, 32.0 * s));
         case KZIslandModeFlashlightCard:
-            return CGSizeMake(MIN(maxW, 188.0 * s), MAX(172.0, 210.0 * s));
+            // Full-width top dark panel matching user's reference screenshot
+            return CGSizeMake(MIN(containerWidth - 8.0, 366.0), 238.0);
         case KZIslandModeTimerCompact:
-            return CGSizeMake(MIN(maxW, 148.0 * s), MAX(25.0, 28.0 * s));
+            return CGSizeMake(MIN(maxW, 148.0 * s), MAX(26.0, 29.0 * s));
         case KZIslandModeTimerExpanded:
-            return CGSizeMake(MIN(maxW, 300.0 * s), MAX(124.0, 138.0 * s));
+            // Fixed spacious height so buttons & preset chips NEVER overlap at any scale
+            return CGSizeMake(MIN(maxW, MAX(286.0, 316.0 * s)), 166.0);
         case KZIslandModeQuickActions:
-            return CGSizeMake(MIN(maxW, 290.0 * s), MAX(68.0, 74.0 * s));
+            return CGSizeMake(MIN(maxW, 292.0 * s), MAX(68.0, 74.0 * s));
     }
 }
 
@@ -590,19 +587,27 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 - (void)applyVisualStyle {
     KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
     KZIslandVisualStyle style = p.visualStyle;
-    BOOL light = (style == KZIslandVisualStyleLightGlass);
+    BOOL isFlashlight = (self.currentMode == KZIslandModeFlashlightCard);
+    BOOL light = (!isFlashlight && style == KZIslandVisualStyleLightGlass);
 
     self.primaryTextColor = light ? [UIColor colorWithWhite:0.08 alpha:1.0] : [UIColor whiteColor];
     self.secondaryTextColor = light ? [UIColor colorWithWhite:0.25 alpha:0.9] : [UIColor colorWithWhite:0.74 alpha:1.0];
 
-    self.layer.shadowOpacity = 0.0;
-    self.layer.shadowRadius = 0.0;
     self.liquidSheenLayer.hidden = YES;
     self.specularRimLayer.hidden = YES;
     self.layer.borderWidth = 0.0;
 
+    if (isFlashlight) {
+        // Flashlight panel uses pure deep OLED black just like the reference image
+        self.blurView.hidden = YES;
+        self.solidBackgroundView.hidden = NO;
+        self.solidBackgroundView.backgroundColor = [UIColor blackColor];
+        self.solidBackgroundView.alpha = 1.0;
+        return;
+    }
+
     switch (style) {
-        case KZIslandVisualStyleOLED: {
+        case KZIslandVisualStyleOLED:
             self.blurView.hidden = YES;
             self.solidBackgroundView.hidden = NO;
             self.solidBackgroundView.backgroundColor = [UIColor blackColor];
@@ -612,8 +617,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
                 self.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.14].CGColor;
             }
             break;
-        }
-        case KZIslandVisualStyleLiquidGlass: {
+        case KZIslandVisualStyleLiquidGlass:
             self.blurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialDark];
             self.blurView.hidden = NO;
             self.solidBackgroundView.hidden = NO;
@@ -622,9 +626,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
             self.liquidSheenLayer.hidden = NO;
             self.specularRimLayer.hidden = NO;
             self.specularRimLayer.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.28].CGColor;
-            self.layer.masksToBounds = YES;
             break;
-        }
         case KZIslandVisualStyleNeonGlow: {
             self.blurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark];
             self.blurView.hidden = NO;
@@ -636,7 +638,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
             self.liquidSheenLayer.hidden = NO;
             break;
         }
-        case KZIslandVisualStyleTitanium: {
+        case KZIslandVisualStyleTitanium:
             self.blurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark];
             self.blurView.hidden = NO;
             self.solidBackgroundView.hidden = NO;
@@ -645,15 +647,13 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
             self.layer.borderColor = [UIColor colorWithRed:0.72 green:0.75 blue:0.80 alpha:0.52].CGColor;
             self.liquidSheenLayer.hidden = NO;
             break;
-        }
-        case KZIslandVisualStyleMinimal: {
+        case KZIslandVisualStyleMinimal:
             self.blurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleDark];
             self.blurView.hidden = NO;
             self.solidBackgroundView.hidden = NO;
             self.solidBackgroundView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.45];
             break;
-        }
-        case KZIslandVisualStyleLightGlass: {
+        case KZIslandVisualStyleLightGlass:
             self.blurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialLight];
             self.blurView.hidden = NO;
             self.solidBackgroundView.hidden = NO;
@@ -662,10 +662,8 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
             self.specularRimLayer.hidden = NO;
             self.specularRimLayer.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.65].CGColor;
             break;
-        }
     }
 
-    // Apply adaptive text colors
     self.idleClockLabel.textColor = self.primaryTextColor;
     self.expandedTitleLabel.textColor = self.primaryTextColor;
     self.expandedArtistLabel.textColor = self.secondaryTextColor;
@@ -677,9 +675,9 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.noticeTitleLabel.textColor = self.primaryTextColor;
     self.volumePercentLabel.textColor = self.primaryTextColor;
     self.brightnessPercentLabel.textColor = self.primaryTextColor;
-    self.notifTitleLabel.textColor = self.primaryTextColor;
-    self.notifBodyLabel.textColor = self.secondaryTextColor;
     self.callNameLabel.textColor = self.primaryTextColor;
+    self.timerBigLabel.textColor = self.primaryTextColor;
+    self.timerCancelButton.tintColor = self.primaryTextColor;
 }
 
 - (void)applyPreferencesAnimated:(BOOL)animated {
@@ -688,14 +686,17 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     void (^applyBlock)(void) = ^{
         [self applyVisualStyle];
 
-        BOOL showClock = (p.idleStyle == KZIslandIdleStyleMiniClock || p.idleStyle == KZIslandIdleStyleClockBattery);
+        // Clock shows across ALL visual styles when alwaysShowClock is ON (unless AutoHide)
+        BOOL wantsClock = (p.idleStyle == KZIslandIdleStyleMiniClock ||
+                           p.idleStyle == KZIslandIdleStyleClockBattery ||
+                           (p.alwaysShowClock && p.idleStyle != KZIslandIdleStyleAutoHide));
         BOOL showBat = (p.idleStyle == KZIslandIdleStyleClockBattery);
         BOOL dualCam = (p.idleStyle == KZIslandIdleStyleDualCamera);
 
-        self.idleClockLabel.hidden = !showClock;
+        self.idleClockLabel.hidden = !wantsClock;
         self.idleBatteryLabel.hidden = !showBat;
-        self.cameraDotView.hidden = showClock;
-        self.sensorDotView.hidden = !dualCam;
+        self.cameraDotView.hidden = wantsClock;
+        self.sensorDotView.hidden = !(dualCam && !wantsClock);
 
         UIColor *tint = p.albumTintEnabled ? self.accentColor : self.primaryTextColor;
         self.compactVisualizer.barColor = tint;
@@ -715,16 +716,14 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 
 - (void)updateCornerRadiusForCurrentMode {
     KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
-    if (self.currentMode == KZIslandModeExpandedMusic) {
+    if (self.currentMode == KZIslandModeFlashlightCard) {
+        self.layer.cornerRadius = 40.0;
+    } else if (self.currentMode == KZIslandModeExpandedMusic) {
         self.layer.cornerRadius = 30.0;
-    } else if (self.currentMode == KZIslandModeFlashlightCard) {
-        self.layer.cornerRadius = 38.0;
     } else if (self.currentMode == KZIslandModeTimerExpanded) {
         self.layer.cornerRadius = 28.0;
     } else if (self.currentMode == KZIslandModeQuickActions) {
         self.layer.cornerRadius = 26.0;
-    } else if (self.currentMode == KZIslandModeNotificationPeek) {
-        self.layer.cornerRadius = 24.0;
     } else if (self.currentMode == KZIslandModeIdle) {
         self.layer.cornerRadius = MIN(p.cornerRadius, CGRectGetHeight(self.bounds) * 0.5);
     } else {
@@ -757,11 +756,16 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     // Idle
     self.idleView.frame = bounds;
     if (!self.idleBatteryLabel.hidden) {
-        self.idleClockLabel.frame = CGRectMake(8, 0, w * 0.54, h);
-        self.idleBatteryLabel.frame = CGRectMake(w * 0.52, 0, w * 0.42, h);
+        self.idleClockLabel.frame = CGRectMake(8, 0, w * 0.50, h);
+        self.idleClockLabel.textAlignment = NSTextAlignmentLeft;
+        self.idleBatteryLabel.frame = CGRectMake(w * 0.48, 0, w * 0.44, h);
     } else {
-        self.idleClockLabel.frame = CGRectInset(bounds, 6, 0);
+        self.idleClockLabel.frame = CGRectInset(bounds, 8, 0);
+        self.idleClockLabel.textAlignment = NSTextAlignmentCenter;
     }
+    CGFloat fontSize = MAX(10.5, MIN(14.5, h * 0.54));
+    self.idleClockLabel.font = KZRoundedClockFont(fontSize, UIFontWeightSemibold);
+
     CGFloat camSize = MAX(6.0, MIN(10.0, h * 0.40));
     self.cameraDotView.frame = CGRectMake(w - camSize - 8.0, (h - camSize) * 0.5, camSize, camSize);
     self.cameraDotView.layer.cornerRadius = camSize * 0.5;
@@ -818,20 +822,13 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.brightnessPercentLabel.frame = CGRectMake(w - 44.0, 0, 34.0, h);
     self.brightnessProgressView.frame = CGRectMake(34.0, (h - 5.5) * 0.5, MAX(40.0, w - 82.0), 5.5);
 
-    // Notification
-    self.notificationView.frame = bounds;
-    CGFloat nIcon = MIN(36.0, h - 18.0);
-    self.notifIconView.frame = CGRectMake(14.0, (h - nIcon) * 0.5, nIcon, nIcon);
-    self.notifTitleLabel.frame = CGRectMake(14.0 + nIcon + 10.0, 10.0, MAX(50.0, w - nIcon - 38.0), 17.0);
-    self.notifBodyLabel.frame = CGRectMake(14.0 + nIcon + 10.0, 27.0, MAX(50.0, w - nIcon - 38.0), h - 34.0);
-
     // Call
     self.callView.frame = bounds;
     self.callIconView.frame = CGRectMake(12.0, (h - 17.0) * 0.5, 17.0, 17.0);
     self.callTimerLabel.frame = CGRectMake(w - 62.0, 0, 50.0, h);
     self.callNameLabel.frame = CGRectMake(35.0, 0, MAX(40.0, w - 99.0), h);
 
-    // Flashlight card
+    // Flashlight panel
     self.flashlightView.frame = bounds;
 
     // Timer compact
@@ -839,14 +836,18 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.timerCompactIcon.frame = CGRectMake(10.0, (h - 15.0) * 0.5, 15.0, 15.0);
     self.timerCompactLabel.frame = CGRectMake(30.0, 0, w - 40.0, h);
 
-    // Timer expanded
+    // Timer expanded: 4 clean non-overlapping bands inside 166pt card!
     self.timerExpandedView.frame = bounds;
-    self.timerTitleLabel.frame = CGRectMake(16.0, 16.0, 110.0, 18.0);
-    self.timerBigLabel.frame = CGRectMake(w - 130.0, 10.0, 114.0, 34.0);
-    self.timerProgressBar.frame = CGRectMake(16.0, 52.0, w - 32.0, 4.0);
-    self.timerPauseButton.frame = CGRectMake(16.0, 64.0, 48.0, 32.0);
-    self.timerCancelButton.frame = CGRectMake(72.0, 64.0, 48.0, 32.0);
-    self.timerPresetStack.frame = CGRectMake(16.0, h - 38.0, w - 32.0, 26.0);
+    self.timerHeaderIcon.frame = CGRectMake(18.0, 22.0, 20.0, 20.0);
+    self.timerTitleLabel.frame = CGRectMake(44.0, 21.0, 120.0, 22.0);
+    self.timerBigLabel.frame = CGRectMake(w - 134.0, 14.0, 116.0, 34.0);
+    self.timerProgressBar.frame = CGRectMake(18.0, 56.0, w - 36.0, 5.0);
+
+    CGFloat halfCtrlW = (w - 36.0 - 10.0) * 0.5;
+    self.timerPauseButton.frame = CGRectMake(18.0, 70.0, halfCtrlW, 34.0);
+    self.timerCancelButton.frame = CGRectMake(18.0 + halfCtrlW + 10.0, 70.0, halfCtrlW, 34.0);
+
+    self.timerPresetStack.frame = CGRectMake(18.0, 118.0, w - 36.0, 30.0);
 
     // Quick Actions
     self.quickActionsView.frame = bounds;
@@ -935,7 +936,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.compactVisualizer.hidden = !visEnabled;
     self.expandedVisualizer.hidden = !visEnabled;
 
-    if (p.visualStyle == KZIslandVisualStyleNeonGlow) {
+    if (p.visualStyle == KZIslandVisualStyleNeonGlow && self.currentMode != KZIslandModeFlashlightCard) {
         self.layer.borderColor = [self.accentColor colorWithAlphaComponent:0.82].CGColor;
     }
 
@@ -989,15 +990,6 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.brightnessPercentLabel.text = [NSString stringWithFormat:@"%d%%", (int)llroundf(clamped * 100.0f)];
 }
 
-- (void)configureNotificationWithAppIcon:(UIImage *)icon
-                                   title:(NSString *)title
-                                    body:(NSString *)body {
-    self.notifIconView.image = icon ?: [UIImage systemImageNamed:@"bell.badge.fill"];
-    self.notifIconView.tintColor = self.primaryTextColor;
-    self.notifTitleLabel.text = title ?: @"Thông báo";
-    self.notifBodyLabel.text = body ?: @"";
-}
-
 - (void)configureActiveCallWithName:(NSString *)name durationText:(NSString *)durationText {
     self.callNameLabel.text = name.length > 0 ? name : @"Cuộc gọi";
     self.callTimerLabel.text = durationText ?: @"";
@@ -1013,6 +1005,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.timerBigLabel.text = formatted;
     float frac = (total > 0.5) ? (float)MIN(1.0, MAX(0.0, remaining / total)) : 0.0f;
     [self.timerProgressBar setProgress:frac animated:YES];
+    [self.timerPauseButton setTitle:(paused ? @" Tiếp tục" : @" Tạm dừng") forState:UIControlStateNormal];
     [self.timerPauseButton setImage:[UIImage systemImageNamed:(paused ? @"play.fill" : @"pause.fill")] forState:UIControlStateNormal];
 }
 
@@ -1043,7 +1036,6 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
         @(KZIslandModeNotice): self.noticeView,
         @(KZIslandModeVolumeHUD): self.volumeView,
         @(KZIslandModeBrightnessHUD): self.brightnessView,
-        @(KZIslandModeNotificationPeek): self.notificationView,
         @(KZIslandModeActiveCall): self.callView,
         @(KZIslandModeFlashlightCard): self.flashlightView,
         @(KZIslandModeTimerCompact): self.timerCompactView,
@@ -1052,8 +1044,6 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     };
 
     UIView *target = map[@(mode)];
-
-    // FIX FLICKER: if staying in the exact same mode and already visible, DO NOT reset alpha to 0!
     if (self.currentMode == mode && target && !target.hidden && target.alpha >= 0.99) {
         [self updateCornerRadiusForCurrentMode];
         return;
@@ -1092,36 +1082,21 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 #pragma mark - Controls & Delegates
 
 - (void)handlePlayPauseTap {
-    if ([self.delegate respondsToSelector:@selector(islandPillDidTapPlayPause)]) {
-        [self.delegate islandPillDidTapPlayPause];
-    }
+    if ([self.delegate respondsToSelector:@selector(islandPillDidTapPlayPause)]) [self.delegate islandPillDidTapPlayPause];
 }
-
 - (void)handleNextTap {
-    if ([self.delegate respondsToSelector:@selector(islandPillDidTapNext)]) {
-        [self.delegate islandPillDidTapNext];
-    }
+    if ([self.delegate respondsToSelector:@selector(islandPillDidTapNext)]) [self.delegate islandPillDidTapNext];
 }
-
 - (void)handlePrevTap {
-    if ([self.delegate respondsToSelector:@selector(islandPillDidTapPrevious)]) {
-        [self.delegate islandPillDidTapPrevious];
-    }
+    if ([self.delegate respondsToSelector:@selector(islandPillDidTapPrevious)]) [self.delegate islandPillDidTapPrevious];
 }
-
 - (void)handleArtworkTap {
-    if ([self.delegate respondsToSelector:@selector(islandPillDidTapArtwork)]) {
-        [self.delegate islandPillDidTapArtwork];
-    }
+    if ([self.delegate respondsToSelector:@selector(islandPillDidTapArtwork)]) [self.delegate islandPillDidTapArtwork];
 }
-
 - (void)sliderTouchDown { self.isScrubbing = YES; }
-
 - (void)sliderTouchUp {
     self.isScrubbing = NO;
-    if ([self.delegate respondsToSelector:@selector(islandPillDidSeekToFraction:)]) {
-        [self.delegate islandPillDidSeekToFraction:self.progressSlider.value];
-    }
+    if ([self.delegate respondsToSelector:@selector(islandPillDidSeekToFraction:)]) [self.delegate islandPillDidSeekToFraction:self.progressSlider.value];
 }
 
 - (void)handleVolumePan:(UIPanGestureRecognizer *)gr {
@@ -1129,9 +1104,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     CGFloat w = MAX(1.0, CGRectGetWidth(self.volumeProgressView.bounds));
     float frac = (float)MAX(0.0, MIN(1.0, loc.x / w));
     [self configureVolume:frac muted:(frac <= 0.005f)];
-    if ([self.delegate respondsToSelector:@selector(islandPillDidDragVolumeTo:)]) {
-        [self.delegate islandPillDidDragVolumeTo:frac];
-    }
+    if ([self.delegate respondsToSelector:@selector(islandPillDidDragVolumeTo:)]) [self.delegate islandPillDidDragVolumeTo:frac];
 }
 
 - (void)handleBrightnessPan:(UIPanGestureRecognizer *)gr {
@@ -1139,45 +1112,26 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     CGFloat w = MAX(1.0, CGRectGetWidth(self.brightnessProgressView.bounds));
     float frac = (float)MAX(0.0, MIN(1.0, loc.x / w));
     [self configureBrightness:frac];
-    if ([self.delegate respondsToSelector:@selector(islandPillDidDragBrightnessTo:)]) {
-        [self.delegate islandPillDidDragBrightnessTo:frac];
-    }
+    if ([self.delegate respondsToSelector:@selector(islandPillDidDragBrightnessTo:)]) [self.delegate islandPillDidDragBrightnessTo:frac];
 }
 
 - (void)flashlightViewDidChangeLevel:(NSUInteger)level {
-    if ([self.delegate respondsToSelector:@selector(islandPillDidChangeFlashlightLevel:)]) {
-        [self.delegate islandPillDidChangeFlashlightLevel:level];
-    }
+    if ([self.delegate respondsToSelector:@selector(islandPillDidChangeFlashlightLevel:)]) [self.delegate islandPillDidChangeFlashlightLevel:level];
 }
-
 - (void)flashlightViewDidTogglePower {
-    if ([self.delegate respondsToSelector:@selector(islandPillDidToggleFlashlight)]) {
-        [self.delegate islandPillDidToggleFlashlight];
-    }
+    if ([self.delegate respondsToSelector:@selector(islandPillDidToggleFlashlight)]) [self.delegate islandPillDidToggleFlashlight];
 }
-
 - (void)handleTimerPresetTap:(UIButton *)sender {
-    if ([self.delegate respondsToSelector:@selector(islandPillDidStartQuickTimerSeconds:)]) {
-        [self.delegate islandPillDidStartQuickTimerSeconds:(NSTimeInterval)sender.tag];
-    }
+    if ([self.delegate respondsToSelector:@selector(islandPillDidStartQuickTimerSeconds:)]) [self.delegate islandPillDidStartQuickTimerSeconds:(NSTimeInterval)sender.tag];
 }
-
 - (void)handleTimerPauseTap {
-    if ([self.delegate respondsToSelector:@selector(islandPillDidToggleTimerPause)]) {
-        [self.delegate islandPillDidToggleTimerPause];
-    }
+    if ([self.delegate respondsToSelector:@selector(islandPillDidToggleTimerPause)]) [self.delegate islandPillDidToggleTimerPause];
 }
-
 - (void)handleTimerCancelTap {
-    if ([self.delegate respondsToSelector:@selector(islandPillDidCancelTimer)]) {
-        [self.delegate islandPillDidCancelTimer];
-    }
+    if ([self.delegate respondsToSelector:@selector(islandPillDidCancelTimer)]) [self.delegate islandPillDidCancelTimer];
 }
-
 - (void)handleQuickActionTap:(UIButton *)sender {
-    if ([self.delegate respondsToSelector:@selector(islandPillDidTriggerQuickAction:)]) {
-        [self.delegate islandPillDidTriggerQuickAction:sender.tag];
-    }
+    if ([self.delegate respondsToSelector:@selector(islandPillDidTriggerQuickAction:)]) [self.delegate islandPillDidTriggerQuickAction:sender.tag];
 }
 
 @end

@@ -30,8 +30,18 @@
 - (BOOL)isRingerMuted;
 - (BOOL)_accessibilityIsRingerMuted;
 - (void)setRingerMuted:(BOOL)muted;
+- (void)setRingerMuted:(BOOL)arg1 withFeedback:(BOOL)arg2 reason:(id)arg3 clientType:(unsigned int)arg4;
 - (void)activateRingerHUD:(int)arg1 withInitialVolume:(float)arg2 fromSource:(unsigned long long)arg3;
 - (void)activateRingerHUDForVolume:(float)arg1 withReason:(id)arg2;
+@end
+
+@interface SBRingerHUDViewController : UIViewController
+- (void)setRingerSilent:(BOOL)silent;
+- (void)presentForMuteSwitch:(BOOL)mute;
+- (void)setVolume:(float)volume animated:(BOOL)animated forKeyPress:(BOOL)pressed;
+@end
+
+@interface SBRingerPillView : UIView
 @end
 
 @interface SBAirplaneModeController : NSObject
@@ -66,7 +76,6 @@
 - (float)volumeStepDown;
 - (void)increaseVolume;
 - (void)decreaseVolume;
-- (float)_calcButtonRepeatDelay;
 - (float)getActiveCategoryVolume;
 - (void)setActiveCategoryVolume:(float)arg1;
 - (void)_presentVolumeHUDWithVolume:(float)arg1 mode:(int)arg2;
@@ -104,21 +113,4 @@
 - (NSArray<TUCall *> *)currentCalls;
 - (TUCall *)incomingCall;
 - (TUCall *)frontmostCall;
-@end
-
-@interface NCNotificationContent : NSObject
-@property (nonatomic, readonly) NSString *header;
-@property (nonatomic, readonly) NSString *title;
-@property (nonatomic, readonly) NSString *subtitle;
-@property (nonatomic, readonly) NSString *message;
-@property (nonatomic, readonly) UIImage *icon;
-@end
-
-@interface NCNotificationRequest : NSObject
-@property (nonatomic, readonly) NSString *sectionIdentifier;
-@property (nonatomic, readonly) NCNotificationContent *content;
-@end
-
-@interface UIImage (KZPrivate)
-+ (UIImage *)_applicationIconImageForBundleIdentifier:(NSString *)bundleID format:(int)format scale:(CGFloat)scale;
 @end

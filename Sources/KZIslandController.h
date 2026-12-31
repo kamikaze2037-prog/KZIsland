@@ -16,11 +16,8 @@
 - (void)handleFlashlightLevelChanged:(NSUInteger)level;
 - (void)handleLockStateChanged:(BOOL)locked;
 - (void)handleFocusChanged:(BOOL)enabled;
-- (void)handleNotificationWithAppID:(NSString *)bundleID
-                              title:(NSString *)title
-                               body:(NSString *)body
-                               icon:(UIImage *)icon;
 
 - (BOOL)shouldSuppressStockVolumeHUD;
+- (BOOL)shouldSuppressStockRingerHUD;
 
 @end

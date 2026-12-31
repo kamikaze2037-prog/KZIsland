@@ -10,6 +10,7 @@ NSString *const kKZIslandToggleExpandNotification = @"com.kz.kzisland/ToggleExpa
 
 @property (nonatomic, assign) KZIslandVisualStyle visualStyle;
 @property (nonatomic, assign) KZIslandIdleStyle idleStyle;
+@property (nonatomic, assign) BOOL alwaysShowClock;
 @property (nonatomic, assign) BOOL albumTintEnabled;
 @property (nonatomic, assign) CGFloat globalScale;
 @property (nonatomic, assign) CGFloat pillWidth;
@@ -35,12 +36,12 @@ NSString *const kKZIslandToggleExpandNotification = @"com.kz.kzisland/ToggleExpa
 @property (nonatomic, assign) BOOL lowBatteryNoticeEnabled;
 @property (nonatomic, assign) BOOL lowPowerNoticeEnabled;
 @property (nonatomic, assign) BOOL ringerNoticeEnabled;
+@property (nonatomic, assign) BOOL hideStockRingerHUD;
 @property (nonatomic, assign) BOOL airplaneNoticeEnabled;
 @property (nonatomic, assign) BOOL focusNoticeEnabled;
 @property (nonatomic, assign) BOOL audioRouteNoticeEnabled;
 @property (nonatomic, assign) BOOL screenRecordingIndicatorEnabled;
 @property (nonatomic, assign) BOOL callIndicatorEnabled;
-@property (nonatomic, assign) BOOL notificationPeekEnabled;
 @property (nonatomic, assign) BOOL touchIDNoticeEnabled;
 @property (nonatomic, assign) BOOL clipboardNoticeEnabled;
 @property (nonatomic, assign) NSTimeInterval noticeDuration;
@@ -111,16 +112,16 @@ static CGFloat KZFloatForKey(NSDictionary *dict, NSString *key, CGFloat fallback
 
     self.enabled = KZBoolForKey(d, @"enabled", YES);
 
-    // Compact, sleek defaults tailored for iPhone 7 (375x667 pt, 20pt status bar)
     self.visualStyle = (KZIslandVisualStyle)KZIntForKey(d, @"visualStyle", KZIslandVisualStyleLiquidGlass);
     self.idleStyle = (KZIslandIdleStyle)KZIntForKey(d, @"idleStyle", KZIslandIdleStyleMiniClock);
+    self.alwaysShowClock = KZBoolForKey(d, @"alwaysShowClock", YES);
     self.albumTintEnabled = KZBoolForKey(d, @"albumTintEnabled", YES);
     self.globalScale = MAX(0.75, MIN(1.25, KZFloatForKey(d, @"globalScale", 0.94)));
-    self.pillWidth = MAX(56.0, MIN(220.0, KZFloatForKey(d, @"pillWidth", 96.0)));
-    self.pillHeight = MAX(18.0, MIN(46.0, KZFloatForKey(d, @"pillHeight", 22.0)));
+    self.pillWidth = MAX(56.0, MIN(220.0, KZFloatForKey(d, @"pillWidth", 98.0)));
+    self.pillHeight = MAX(18.0, MIN(46.0, KZFloatForKey(d, @"pillHeight", 23.0)));
     self.offsetY = MAX(0.0, MIN(56.0, KZFloatForKey(d, @"offsetY", 2.0)));
     self.offsetX = MAX(-80.0, MIN(80.0, KZFloatForKey(d, @"offsetX", 0.0)));
-    self.cornerRadius = MAX(6.0, MIN(30.0, KZFloatForKey(d, @"cornerRadius", 11.0)));
+    self.cornerRadius = MAX(6.0, MIN(30.0, KZFloatForKey(d, @"cornerRadius", 11.5)));
     self.backgroundAlpha = MAX(0.45, MIN(1.0, KZFloatForKey(d, @"backgroundAlpha", 0.96)));
     self.hideInLandscape = KZBoolForKey(d, @"hideInLandscape", YES);
     self.showOnLockScreen = KZBoolForKey(d, @"showOnLockScreen", YES);
@@ -139,12 +140,12 @@ static CGFloat KZFloatForKey(NSDictionary *dict, NSString *key, CGFloat fallback
     self.lowBatteryNoticeEnabled = KZBoolForKey(d, @"lowBatteryNoticeEnabled", YES);
     self.lowPowerNoticeEnabled = KZBoolForKey(d, @"lowPowerNoticeEnabled", YES);
     self.ringerNoticeEnabled = KZBoolForKey(d, @"ringerNoticeEnabled", YES);
+    self.hideStockRingerHUD = KZBoolForKey(d, @"hideStockRingerHUD", YES);
     self.airplaneNoticeEnabled = KZBoolForKey(d, @"airplaneNoticeEnabled", YES);
     self.focusNoticeEnabled = KZBoolForKey(d, @"focusNoticeEnabled", YES);
     self.audioRouteNoticeEnabled = KZBoolForKey(d, @"audioRouteNoticeEnabled", YES);
     self.screenRecordingIndicatorEnabled = KZBoolForKey(d, @"screenRecordingIndicatorEnabled", YES);
     self.callIndicatorEnabled = KZBoolForKey(d, @"callIndicatorEnabled", YES);
-    self.notificationPeekEnabled = KZBoolForKey(d, @"notificationPeekEnabled", YES);
     self.touchIDNoticeEnabled = KZBoolForKey(d, @"touchIDNoticeEnabled", YES);
     self.clipboardNoticeEnabled = KZBoolForKey(d, @"clipboardNoticeEnabled", YES);
     self.noticeDuration = MAX(1.2, MIN(6.0, KZFloatForKey(d, @"noticeDuration", 2.3)));
