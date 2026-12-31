@@ -140,11 +140,10 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 @property (nonatomic, strong) UIButton *timerCancelButton;
 @property (nonatomic, strong) UIStackView *timerPresetStack;
 
-// Quick Actions Deck (5 adaptive Liquid Glass tiles)
+// Quick Actions Deck (5 adaptive icon-only Liquid Glass tiles)
 @property (nonatomic, strong) UIView *quickActionsView;
 @property (nonatomic, strong) NSArray<UIButton *> *quickButtons;
 @property (nonatomic, strong) NSArray<UIImageView *> *quickIconViews;
-@property (nonatomic, strong) NSArray<UILabel *> *quickTitleLabels;
 @property (nonatomic, assign) BOOL qaFlashOn;
 @property (nonatomic, assign) BOOL qaMuted;
 @property (nonatomic, assign) BOOL qaTimerRunning;
@@ -653,16 +652,15 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     [self.contentContainer addSubview:self.quickActionsView];
 
     NSArray *icons = @[@"flashlight.off.fill", @"timer", @"bell.fill", @"camera.viewfinder", @"gearshape.fill"];
-    NSArray *titles = @[@"Đèn pin", @"Hẹn giờ", @"Im lặng", @"Chụp MH", @"Cài đặt"];
+    NSArray *titles = @[@"Đèn pin", @"Hẹn giờ", @"Im lặng", @"Chụp màn hình", @"Cài đặt"];
     NSMutableArray<UIButton *> *btns = [NSMutableArray array];
     NSMutableArray<UIImageView *> *iconViews = [NSMutableArray array];
-    NSMutableArray<UILabel *> *labels = [NSMutableArray array];
 
-    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightSemibold];
+    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightSemibold];
     for (NSUInteger i = 0; i < icons.count; i++) {
         UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
         btn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.11];
-        btn.layer.cornerRadius = 15.0;
+        btn.layer.cornerRadius = 16.0;
         btn.layer.cornerCurve = kCACornerCurveContinuous;
         btn.layer.borderWidth = 0.75;
         btn.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.18].CGColor;
@@ -678,16 +676,6 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
         iv.tintColor = [UIColor whiteColor];
         [btn addSubview:iv];
 
-        UILabel *lbl = [[UILabel alloc] init];
-        lbl.text = titles[i];
-        lbl.font = KZRoundedClockFont(9.5, UIFontWeightSemibold);
-        lbl.textAlignment = NSTextAlignmentCenter;
-        lbl.textColor = [UIColor whiteColor];
-        lbl.adjustsFontSizeToFitWidth = YES;
-        lbl.minimumScaleFactor = 0.75;
-        lbl.userInteractionEnabled = NO;
-        [btn addSubview:lbl];
-
         [btn addTarget:self action:@selector(handleTileTouchDown:) forControlEvents:UIControlEventTouchDown];
         [btn addTarget:self action:@selector(handleTileTouchUp:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel | UIControlEventTouchDragExit];
         [btn addTarget:self action:@selector(handleQuickActionTap:) forControlEvents:UIControlEventTouchUpInside];
@@ -695,11 +683,9 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
         [self.quickActionsView addSubview:btn];
         [btns addObject:btn];
         [iconViews addObject:iv];
-        [labels addObject:lbl];
     }
     self.quickButtons = [btns copy];
     self.quickIconViews = [iconViews copy];
-    self.quickTitleLabels = [labels copy];
 }
 
 #pragma mark - Sizing
@@ -734,7 +720,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
             // Fixed spacious height so buttons & preset chips NEVER overlap at any scale
             return CGSizeMake(MIN(maxW, MAX(286.0, 316.0 * s)), 166.0);
         case KZIslandModeQuickActions:
-            return CGSizeMake(MIN(maxW, MAX(308.0, 336.0 * s)), 82.0);
+            return CGSizeMake(MIN(maxW, MAX(278.0, 298.0 * s)), 64.0);
     }
 }
 
@@ -994,21 +980,58 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.solidBackgroundView.frame = bounds;
     self.contentContainer.frame = bounds;
 
+    [self updateCornerRadiusForCurrentMode];
+    CGFloat cr = self.layer.cornerRadius;
+    UIBezierPath *outerRim = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, 0.65, 0.65)
+                                                        cornerRadius:MAX(0, cr - 0.65)];
+    UIBezierPath *innerRim = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, 1.8, 1.8)
+                                                        cornerRadius:MAX(0, cr - 1.8)];
+
+    CAAnimation *boundsAnim = [self.layer animationForKey:@"bounds.size"]
+                           ?: [self.layer animationForKey:@"bounds"]
+                           ?: [self.layer animationForKey:@"frame"];
+    NSArray<CALayer *> *glassLayers = @[
+        self.liquidSheenLayer, self.bottomBounceLayer,
+        self.rimGradientLayer, self.rimMaskLayer, self.innerRimLayer
+    ];
+
+    if ([boundsAnim isKindOfClass:[CABasicAnimation class]] && w > 1.0 && h > 1.0) {
+        CGPoint center = CGPointMake(w * 0.5, h * 0.5);
+        for (CALayer *gl in glassLayers) {
+            CABasicAnimation *bAnim = (CABasicAnimation *)[boundsAnim copy];
+            bAnim.keyPath = @"bounds";
+            bAnim.fromValue = [NSValue valueWithCGRect:gl.bounds];
+            bAnim.toValue = [NSValue valueWithCGRect:bounds];
+            [gl addAnimation:bAnim forKey:@"bounds"];
+
+            CABasicAnimation *pAnim = (CABasicAnimation *)[boundsAnim copy];
+            pAnim.keyPath = @"position";
+            pAnim.fromValue = [NSValue valueWithCGPoint:gl.position];
+            pAnim.toValue = [NSValue valueWithCGPoint:center];
+            [gl addAnimation:pAnim forKey:@"position"];
+        }
+        if (self.rimMaskLayer.path) {
+            CABasicAnimation *outerPathAnim = (CABasicAnimation *)[boundsAnim copy];
+            outerPathAnim.keyPath = @"path";
+            outerPathAnim.fromValue = (__bridge id)self.rimMaskLayer.path;
+            outerPathAnim.toValue = (__bridge id)outerRim.CGPath;
+            [self.rimMaskLayer addAnimation:outerPathAnim forKey:@"path"];
+        }
+        if (self.innerRimLayer.path) {
+            CABasicAnimation *innerPathAnim = (CABasicAnimation *)[boundsAnim copy];
+            innerPathAnim.keyPath = @"path";
+            innerPathAnim.fromValue = (__bridge id)self.innerRimLayer.path;
+            innerPathAnim.toValue = (__bridge id)innerRim.CGPath;
+            [self.innerRimLayer addAnimation:innerPathAnim forKey:@"path"];
+        }
+    }
+
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    [self updateCornerRadiusForCurrentMode];
-    self.liquidSheenLayer.frame = bounds;
-    self.bottomBounceLayer.frame = bounds;
-    self.rimGradientLayer.frame = bounds;
-    self.rimMaskLayer.frame = bounds;
-    self.innerRimLayer.frame = bounds;
-
-    UIBezierPath *outerRim = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, 0.65, 0.65)
-                                                        cornerRadius:MAX(0, self.layer.cornerRadius - 0.65)];
+    for (CALayer *gl in glassLayers) {
+        gl.frame = bounds;
+    }
     self.rimMaskLayer.path = outerRim.CGPath;
-
-    UIBezierPath *innerRim = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, 1.8, 1.8)
-                                                        cornerRadius:MAX(0, self.layer.cornerRadius - 1.8)];
     self.innerRimLayer.path = innerRim.CGPath;
     [CATransaction commit];
 
@@ -1141,23 +1164,22 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 
     self.timerPresetStack.frame = CGRectMake(18.0, 118.0, w - 36.0, 30.0);
 
-    // Quick Actions (5 adaptive tiles with icon + Vietnamese caption)
+    // Quick Actions (5 adaptive icon-only tiles)
     self.quickActionsView.frame = bounds;
     NSUInteger count = self.quickButtons.count;
     if (count > 0) {
-        CGFloat padX = 11.0;
-        CGFloat padY = 11.0;
+        CGFloat padX = 10.0;
+        CGFloat padY = 10.0;
         CGFloat gap = 7.0;
         CGFloat btnW = (w - padX * 2 - gap * (count - 1)) / (CGFloat)count;
         CGFloat btnH = h - padY * 2;
+        CGFloat iconSide = MIN(23.0, MIN(btnW, btnH) - 14.0);
         for (NSUInteger i = 0; i < count; i++) {
             UIButton *btn = self.quickButtons[i];
             btn.frame = CGRectMake(padX + i * (btnW + gap), padY, btnW, btnH);
+            btn.layer.cornerRadius = MIN(16.0, btnH * 0.42);
             if (i < self.quickIconViews.count) {
-                self.quickIconViews[i].frame = CGRectMake((btnW - 22.0) * 0.5, MAX(6.0, btnH * 0.16), 22.0, 22.0);
-            }
-            if (i < self.quickTitleLabels.count) {
-                self.quickTitleLabels[i].frame = CGRectMake(2.0, btnH - 18.0, btnW - 4.0, 14.0);
+                self.quickIconViews[i].frame = CGRectMake((btnW - iconSide) * 0.5, (btnH - iconSide) * 0.5, iconSide, iconSide);
             }
         }
     }
@@ -1214,8 +1236,15 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
                 duration:(NSTimeInterval)duration
                routeName:(NSString *)routeName {
     self.currentDuration = duration;
-    self.expandedTitleLabel.text = (title.length > 0) ? title : @"Đang phát";
-    self.expandedArtistLabel.text = artist ?: @"";
+    if (title.length > 0) {
+        self.expandedTitleLabel.text = title;
+        self.expandedArtistLabel.text = artist ?: @"";
+    } else if (self.expandedTitleLabel.text.length == 0 || [self.expandedTitleLabel.text isEqualToString:@"KZIsland"]) {
+        self.expandedTitleLabel.text = @"Đang phát";
+        self.expandedArtistLabel.text = artist ?: @"";
+    } else if (artist.length > 0) {
+        self.expandedArtistLabel.text = artist;
+    }
     self.routeBadgeLabel.text = routeName ?: @"";
 
     if (artwork) {
@@ -1335,19 +1364,18 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 }
 
 - (void)refreshQuickActionAppearance {
-    if (self.quickButtons.count < 5 || self.quickIconViews.count < 5 || self.quickTitleLabels.count < 5) return;
+    if (self.quickButtons.count < 5 || self.quickIconViews.count < 5) return;
 
     BOOL light = self.isLightStyle;
     UIColor *inactiveBg = light ? [UIColor colorWithWhite:0.0 alpha:0.07] : [UIColor colorWithWhite:1.0 alpha:0.11];
     UIColor *inactiveBorder = light ? [UIColor colorWithWhite:0.0 alpha:0.11] : [UIColor colorWithWhite:1.0 alpha:0.18];
     UIColor *inactiveTint = light ? [UIColor colorWithWhite:0.10 alpha:0.95] : [UIColor whiteColor];
 
-    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightSemibold];
+    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightSemibold];
 
     for (NSUInteger i = 0; i < self.quickButtons.count; i++) {
         UIButton *btn = self.quickButtons[i];
         UIImageView *iv = self.quickIconViews[i];
-        UILabel *lbl = self.quickTitleLabels[i];
 
         UIColor *bg = inactiveBg;
         UIColor *border = inactiveBorder;
@@ -1378,7 +1406,6 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
         btn.backgroundColor = bg;
         btn.layer.borderColor = border.CGColor;
         iv.tintColor = tint;
-        lbl.textColor = tint;
     }
 }
 
@@ -1409,7 +1436,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     if (animated) {
         target.hidden = NO;
         target.alpha = 0.0;
-        [UIView animateWithDuration:0.20 delay:0.0 options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState animations:^{
+        [UIView animateWithDuration:0.24 delay:0.0 options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState animations:^{
             for (NSNumber *key in map) {
                 UIView *view = map[key];
                 view.alpha = (key.integerValue == mode) ? 1.0 : 0.0;

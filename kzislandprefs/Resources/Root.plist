@@ -8,9 +8,9 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>KZIsland v1.4.1 • iOS 26 Edition</string>
+			<string>KZIsland v1.4.2 • iOS 26 Edition</string>
 			<key>footerText</key>
-			<string>Sửa lỗi Safe Mode khi bật nhạc, sửa báo nhầm Touch ID khi vuốt trung tâm thông báo, cuộc gọi đến kèm nút Nghe/Từ chối trên đảo, thêm chụp màn hình &amp; làm đẹp bảng thao tác nhanh trên Liquid Glass.</string>
+			<string>Khôi phục hoạt ảnh mở/đóng trình phát nhạc mượt mà, hết nháy chữ Đang phát khi tạm dừng, tự lấy ảnh bìa app thứ 3 không cần kéo Control Center &amp; Quick Action gọn không nhãn chống bấm nhầm khi vuốt đóng.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -85,7 +85,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>KZIsland v1.4.1 — Crash Fix, Real Auth Check, Incoming Call Island, Screenshot &amp; Liquid Glass Quick Actions • bởi KZ.</string>
+			<string>KZIsland v1.4.2 — Fluid Music Morph, Stable Title, Direct OptionalArtwork API &amp; Clean Icon-Only Quick Actions • bởi KZ.</string>
 		</dict>
 	</array>
 	<key>title</key>
