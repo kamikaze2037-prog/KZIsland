@@ -11,6 +11,7 @@ NSString *const kKZIslandToggleExpandNotification = @"com.kz.kzisland/ToggleExpa
 @property (nonatomic, assign) KZIslandVisualStyle visualStyle;
 @property (nonatomic, assign) KZIslandIdleStyle idleStyle;
 @property (nonatomic, assign) KZIslandCameraColor cameraDotColor;
+@property (nonatomic, assign) BOOL mergeCameraWithClock;
 @property (nonatomic, assign) BOOL alwaysShowClock;
 @property (nonatomic, assign) BOOL albumTintEnabled;
 @property (nonatomic, assign) CGFloat globalScale;
@@ -117,6 +118,7 @@ static CGFloat KZFloatForKey(NSDictionary *dict, NSString *key, CGFloat fallback
     self.visualStyle = (KZIslandVisualStyle)KZIntForKey(d, @"visualStyle", KZIslandVisualStyleLiquidGlass);
     self.idleStyle = (KZIslandIdleStyle)KZIntForKey(d, @"idleStyle", KZIslandIdleStyleMiniClock);
     self.cameraDotColor = (KZIslandCameraColor)KZIntForKey(d, @"cameraDotColor", KZIslandCameraColorAppleNavy);
+    self.mergeCameraWithClock = KZBoolForKey(d, @"mergeCameraWithClock", NO);
     self.alwaysShowClock = KZBoolForKey(d, @"alwaysShowClock", YES);
     self.albumTintEnabled = KZBoolForKey(d, @"albumTintEnabled", YES);
     self.globalScale = MAX(0.75, MIN(1.25, KZFloatForKey(d, @"globalScale", 0.94)));

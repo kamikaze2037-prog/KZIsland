@@ -925,12 +925,55 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
                            p.idleStyle == KZIslandIdleStyleClockBattery ||
                            (p.alwaysShowClock && p.idleStyle != KZIslandIdleStyleAutoHide));
         BOOL showBat = (p.idleStyle == KZIslandIdleStyleClockBattery);
+        BOOL mergedCam = p.mergeCameraWithClock;
+        BOOL dualCam = (p.idleStyle == KZIslandIdleStyleDualCamera);
 
         self.idleClockLabel.hidden = !wantsClock;
         self.idleBatteryLabel.hidden = !showBat;
-        // Virtual camera is now a standalone circular bubble next to the clock pill!
-        self.cameraDotView.hidden = YES;
-        self.sensorDotView.hidden = YES;
+        self.cameraDotView.hidden = !mergedCam;
+        self.sensorDotView.hidden = !(mergedCam && dualCam);
+
+        if (mergedCam) {
+            BOOL light = (p.visualStyle == KZIslandVisualStyleLightGlass);
+            UIColor *fill = nil;
+            UIColor *rim = nil;
+            switch (p.cameraDotColor) {
+                case KZIslandCameraColorBlack:
+                    fill = [UIColor colorWithWhite:0.03 alpha:1.0];
+                    rim = [UIColor colorWithWhite:(light ? 0.35 : 0.45) alpha:0.55];
+                    break;
+                case KZIslandCameraColorBlue:
+                    fill = [UIColor colorWithRed:0.04 green:0.52 blue:1.0 alpha:1.0];
+                    rim = [UIColor colorWithRed:0.45 green:0.78 blue:1.0 alpha:0.75];
+                    break;
+                case KZIslandCameraColorGreen:
+                    fill = [UIColor colorWithRed:0.19 green:0.82 blue:0.35 alpha:1.0];
+                    rim = [UIColor colorWithRed:0.56 green:0.95 blue:0.65 alpha:0.75];
+                    break;
+                case KZIslandCameraColorAmber:
+                    fill = [UIColor colorWithRed:1.0 green:0.62 blue:0.04 alpha:1.0];
+                    rim = [UIColor colorWithRed:1.0 green:0.82 blue:0.42 alpha:0.78];
+                    break;
+                case KZIslandCameraColorPurple:
+                    fill = [UIColor colorWithRed:0.75 green:0.35 blue:0.95 alpha:1.0];
+                    rim = [UIColor colorWithRed:0.88 green:0.65 blue:1.0 alpha:0.78];
+                    break;
+                case KZIslandCameraColorSilver:
+                    fill = [UIColor colorWithRed:0.88 green:0.90 blue:0.94 alpha:1.0];
+                    rim = [UIColor colorWithWhite:(light ? 0.50 : 1.0) alpha:0.85];
+                    break;
+                case KZIslandCameraColorAppleNavy:
+                default:
+                    fill = [UIColor colorWithRed:0.06 green:0.10 blue:0.22 alpha:1.0];
+                    rim = [UIColor colorWithRed:0.38 green:0.52 blue:0.78 alpha:0.68];
+                    break;
+            }
+            self.cameraDotView.backgroundColor = fill;
+            self.cameraDotView.layer.borderColor = rim.CGColor;
+            self.cameraDotView.layer.borderWidth = 0.85;
+            self.sensorDotView.backgroundColor = [UIColor colorWithWhite:(light ? 0.25 : 0.14) alpha:1.0];
+            self.sensorDotView.layer.borderColor = [UIColor colorWithWhite:(light ? 0.5 : 0.35) alpha:0.55].CGColor;
+        }
 
         UIColor *tint = p.albumTintEnabled ? self.accentColor : self.primaryTextColor;
         self.compactVisualizer.barColor = tint;
@@ -1034,13 +1077,28 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.innerRimLayer.path = innerRim.CGPath;
     [CATransaction commit];
 
-    // Idle: clean clock pill (virtual camera now floats as its own dot beside the pill)
+    // Idle: merged camera dot on right side OR clean centered clock when detached
     self.idleView.frame = bounds;
     CGFloat dotSize = 5.0;
     CGFloat leftPad = self.statusDotView.hidden ? 10.0 : 16.0;
-    CGFloat rightPad = 10.0;
     self.statusDotView.frame = CGRectMake(7.0, (h - dotSize) * 0.5, dotSize, dotSize);
     self.statusDotView.layer.cornerRadius = dotSize * 0.5;
+
+    CGFloat rightPad = 10.0;
+    if (!self.cameraDotView.hidden) {
+        CGFloat camSize = MAX(8.0, MIN(11.5, h * 0.46));
+        CGFloat sensSize = MAX(6.0, MIN(8.5, h * 0.34));
+        CGFloat camRightMargin = 7.0;
+        self.cameraDotView.frame = CGRectMake(w - camSize - camRightMargin, (h - camSize) * 0.5, camSize, camSize);
+        self.cameraDotView.layer.cornerRadius = camSize * 0.5;
+        rightPad = camSize + camRightMargin + 5.0;
+
+        if (!self.sensorDotView.hidden) {
+            self.sensorDotView.frame = CGRectMake(CGRectGetMinX(self.cameraDotView.frame) - sensSize - 4.0, (h - sensSize) * 0.5, sensSize, sensSize);
+            self.sensorDotView.layer.cornerRadius = sensSize * 0.5;
+            rightPad += sensSize + 5.0;
+        }
+    }
 
     CGFloat availW = MAX(24.0, w - leftPad - rightPad);
     if (!self.idleBatteryLabel.hidden) {
@@ -1049,6 +1107,9 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
         self.idleClockLabel.textAlignment = NSTextAlignmentLeft;
         self.idleBatteryLabel.frame = CGRectMake(leftPad + clockW, 0, availW - clockW, h);
         self.idleBatteryLabel.textAlignment = NSTextAlignmentRight;
+    } else if (!self.cameraDotView.hidden) {
+        self.idleClockLabel.frame = CGRectMake(leftPad, 0, availW, h);
+        self.idleClockLabel.textAlignment = NSTextAlignmentLeft;
     } else {
         self.idleClockLabel.frame = CGRectMake(self.statusDotView.hidden ? 8.0 : leftPad, 0,
                                                self.statusDotView.hidden ? MAX(24.0, w - 16.0) : availW, h);

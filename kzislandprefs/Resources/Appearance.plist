@@ -123,6 +123,21 @@
 
 		<dict>
 			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>mergeCameraWithClock</string>
+			<key>label</key>
+			<string>Gộp camera ảo vào viên đồng hồ</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
 			<string>Tỉ lệ kích thước toàn bộ (Global Scale)</string>

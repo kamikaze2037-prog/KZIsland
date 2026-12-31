@@ -54,6 +54,7 @@ typedef NS_ENUM(NSInteger, KZIslandGestureAction) {
 @property (nonatomic, assign, readonly) KZIslandVisualStyle visualStyle;
 @property (nonatomic, assign, readonly) KZIslandIdleStyle idleStyle;
 @property (nonatomic, assign, readonly) KZIslandCameraColor cameraDotColor;
+@property (nonatomic, assign, readonly) BOOL mergeCameraWithClock;
 @property (nonatomic, assign, readonly) BOOL alwaysShowClock;
 @property (nonatomic, assign, readonly) BOOL albumTintEnabled;
 @property (nonatomic, assign, readonly) CGFloat globalScale;

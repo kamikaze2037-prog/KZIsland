@@ -8,9 +8,9 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>KZIsland v1.4.4 • iOS 26 Edition</string>
+			<string>KZIsland v1.4.5 • iOS 26 Edition</string>
 			<key>footerText</key>
-			<string>Lấy ảnh bìa 600×600 trực tiếp bằng API chuẩn của Control Center (không cần kéo CC), nhấn mở nhạc phản hồi tức thì không delay &amp; vuốt lên đóng trình phát mượt như Quick Action.</string>
+			<string>Thêm tuỳ chọn Gộp camera ảo vào viên đồng hồ (hoặc giữ tách riêng cạnh đồng hồ) cùng đầy đủ 7 màu chấm camera ảo.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -85,7 +85,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>KZIsland v1.4.4 — Direct 600px Artwork API, Zero-Delay Music Tap &amp; Smooth Music Pan Dismiss • bởi KZ.</string>
+			<string>KZIsland v1.4.5 — Toggle Merged / Detached Virtual Camera Dot &amp; 7 Lens Colors • bởi KZ.</string>
 		</dict>
 	</array>
 	<key>title</key>

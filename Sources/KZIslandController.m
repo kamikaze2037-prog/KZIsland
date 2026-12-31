@@ -905,11 +905,12 @@ static AVSystemController *KZSharedAVSystemController(void) {
     CGSize size = [self.pillView desiredSizeForMode:mode containerWidth:CGRectGetWidth(bounds)];
 
     BOOL hideIdle = (mode == KZIslandModeIdle && (p.idleStyle == KZIslandIdleStyleAutoHide || self.isTempDismissed));
+    BOOL showDetachedCam = (mode == KZIslandModeIdle && !hideIdle && !p.mergeCameraWithClock);
     CGFloat targetAlpha = hideIdle ? 0.0 : 1.0;
 
-    // In Idle mode, center the [Clock Pill] + (6pt) + [Camera Dot] pair cleanly together!
-    CGFloat pairGap = (mode == KZIslandModeIdle && !hideIdle) ? 6.0 : 0.0;
-    CGFloat camW = (mode == KZIslandModeIdle && !hideIdle) ? [self cameraBubbleWidthForHeight:size.height] : 0.0;
+    // When detached, center the [Clock Pill] + (6pt) + [Camera Dot] pair cleanly together!
+    CGFloat pairGap = showDetachedCam ? 6.0 : 0.0;
+    CGFloat camW = showDetachedCam ? [self cameraBubbleWidthForHeight:size.height] : 0.0;
     CGFloat groupW = size.width + pairGap + camW;
 
     CGFloat x = (CGRectGetWidth(bounds) - groupW) * 0.5 + p.offsetX;
@@ -940,10 +941,10 @@ static AVSystemController *KZSharedAVSystemController(void) {
     // If frame & alpha match (or already sitting in ExpandedMusic), skip spring bounce!
     BOOL frameMatches = CGRectEqualToRect(CGRectIntegral(self.pillView.frame), CGRectIntegral(targetFrame));
     BOOL alphaMatches = fabsf((float)(self.pillView.alpha - targetAlpha)) < 0.01f;
-    BOOL camMatches = (self.cameraBubbleView.hidden == !(mode == KZIslandModeIdle && !hideIdle));
+    BOOL camMatches = (self.cameraBubbleView.hidden == !showDetachedCam);
     if (frameMatches && alphaMatches && camMatches) {
         [self updateSplitBubbleForPrimaryMode:mode targetFrame:targetFrame];
-        [self layoutCameraBubbleForMode:mode pillFrame:targetFrame showIdle:!hideIdle];
+        [self layoutCameraBubbleForMode:mode pillFrame:targetFrame showIdle:showDetachedCam];
         return;
     }
     if (mode == KZIslandModeExpandedMusic && prevMode == KZIslandModeExpandedMusic && !hideIdle) {
@@ -955,7 +956,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
     }
 
     if (animated) {
-        if (mode == KZIslandModeIdle && !hideIdle) {
+        if (showDetachedCam) {
             self.cameraBubbleView.hidden = NO;
         }
         [UIView animateWithDuration:0.46
@@ -967,14 +968,14 @@ static AVSystemController *KZSharedAVSystemController(void) {
             self.pillView.frame = targetFrame;
             self.pillView.alpha = targetAlpha;
             [self updateSplitBubbleForPrimaryMode:mode targetFrame:targetFrame];
-            [self layoutCameraBubbleForMode:mode pillFrame:targetFrame showIdle:!hideIdle];
+            [self layoutCameraBubbleForMode:mode pillFrame:targetFrame showIdle:showDetachedCam];
             [self.pillView layoutIfNeeded];
         } completion:nil];
     } else {
         self.pillView.frame = targetFrame;
         self.pillView.alpha = targetAlpha;
         [self updateSplitBubbleForPrimaryMode:mode targetFrame:targetFrame];
-        [self layoutCameraBubbleForMode:mode pillFrame:targetFrame showIdle:!hideIdle];
+        [self layoutCameraBubbleForMode:mode pillFrame:targetFrame showIdle:showDetachedCam];
         [self.pillView layoutIfNeeded];
     }
 }
