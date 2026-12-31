@@ -11,6 +11,7 @@ KZIsland_FILES = \
 	Sources/Tweak.x \
 	Sources/KZIslandPrefs.m \
 	Sources/KZIslandAudioVisualizer.m \
+	Sources/KZIslandProgressBar.m \
 	Sources/KZIslandWindow.m \
 	Sources/KZIslandFlashlightView.m \
 	Sources/KZIslandPillView.m \

@@ -2,6 +2,7 @@
 #import "KZIslandPrefs.h"
 #import "KZIslandAudioVisualizer.h"
 #import "KZIslandFlashlightView.h"
+#import "KZIslandProgressBar.h"
 
 static UIFont *KZRoundedClockFont(CGFloat size, UIFontWeight weight) {
     UIFont *base = [UIFont systemFontOfSize:size weight:weight];
@@ -49,7 +50,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     return [NSString stringWithFormat:@"%ld:%02ld", (long)(total / 60), (long)(total % 60)];
 }
 
-@interface KZIslandPillView () <KZIslandFlashlightViewDelegate>
+@interface KZIslandPillView () <KZIslandFlashlightViewDelegate, KZIslandProgressBarDelegate>
 
 @property (nonatomic, assign) KZIslandMode currentMode;
 
@@ -79,7 +80,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 @property (nonatomic, strong) UILabel *expandedArtistLabel;
 @property (nonatomic, strong) UILabel *routeBadgeLabel;
 @property (nonatomic, strong) KZIslandAudioVisualizer *expandedVisualizer;
-@property (nonatomic, strong) UISlider *progressSlider;
+@property (nonatomic, strong) KZIslandProgressBar *progressBar;
 @property (nonatomic, strong) UILabel *elapsedLabel;
 @property (nonatomic, strong) UILabel *remainingLabel;
 @property (nonatomic, strong) UIButton *prevButton;
@@ -313,17 +314,11 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.remainingLabel.text = @"-0:00";
     [self.expandedMusicView addSubview:self.remainingLabel];
 
-    self.progressSlider = [[UISlider alloc] init];
-    self.progressSlider.minimumValue = 0.0;
-    self.progressSlider.maximumValue = 1.0;
-    self.progressSlider.minimumTrackTintColor = [UIColor whiteColor];
-    self.progressSlider.maximumTrackTintColor = [UIColor colorWithWhite:1.0 alpha:0.22];
-    UIImage *thumb = [UIImage systemImageNamed:@"circle.fill"
-                             withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:8]];
-    [self.progressSlider setThumbImage:thumb forState:UIControlStateNormal];
-    [self.progressSlider addTarget:self action:@selector(sliderTouchDown) forControlEvents:UIControlEventTouchDown];
-    [self.progressSlider addTarget:self action:@selector(sliderTouchUp) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
-    [self.expandedMusicView addSubview:self.progressSlider];
+    self.progressBar = [[KZIslandProgressBar alloc] init];
+    self.progressBar.delegate = self;
+    self.progressBar.trackColor = [UIColor colorWithWhite:1.0 alpha:0.20];
+    self.progressBar.fillColor = [UIColor whiteColor];
+    [self.expandedMusicView addSubview:self.progressBar];
 
     self.prevButton = [self makeControlButton:@"backward.fill" pointSize:18 action:@selector(handlePrevTap)];
     self.playPauseButton = [self makeControlButton:@"play.fill" pointSize:22 action:@selector(handlePlayPauseTap)];
@@ -334,12 +329,32 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 }
 
 - (UIButton *)makeControlButton:(NSString *)symbolName pointSize:(CGFloat)size action:(SEL)action {
-    UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
+    UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
     UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:size weight:UIImageSymbolWeightSemibold];
-    [btn setImage:[UIImage systemImageNamed:symbolName withConfiguration:cfg] forState:UIControlStateNormal];
+    UIImage *img = [[UIImage systemImageNamed:symbolName withConfiguration:cfg] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    [btn setImage:img forState:UIControlStateNormal];
     btn.tintColor = [UIColor whiteColor];
+    btn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.0];
+    btn.layer.cornerRadius = 23.0;
+    btn.adjustsImageWhenHighlighted = NO;
+    [btn addTarget:self action:@selector(handleControlTouchDown:) forControlEvents:UIControlEventTouchDown];
+    [btn addTarget:self action:@selector(handleControlTouchUp:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel | UIControlEventTouchDragExit];
     [btn addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
     return btn;
+}
+
+- (void)handleControlTouchDown:(UIButton *)btn {
+    [UIView animateWithDuration:0.10 delay:0 options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState animations:^{
+        btn.transform = CGAffineTransformMakeScale(0.84, 0.84);
+        btn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.16];
+    } completion:nil];
+}
+
+- (void)handleControlTouchUp:(UIButton *)btn {
+    [UIView animateWithDuration:0.22 delay:0 usingSpringWithDamping:0.65 initialSpringVelocity:0.5 options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState animations:^{
+        btn.transform = CGAffineTransformIdentity;
+        btn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.0];
+    } completion:nil];
 }
 
 - (void)setupNoticeView {
@@ -561,7 +576,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
         case KZIslandModeCompactMusic:
             return CGSizeMake(MIN(maxW, MAX(124.0, (p.pillWidth + 52.0) * s)), MAX(24.0, (p.pillHeight + 4.0) * s));
         case KZIslandModeExpandedMusic:
-            return CGSizeMake(MIN(maxW, 338.0 * s), MAX(134.0, 150.0 * s));
+            return CGSizeMake(MIN(maxW, 342.0 * s), MAX(144.0, 158.0 * s));
         case KZIslandModeNotice:
             return CGSizeMake(MIN(maxW, 224.0 * s), MAX(28.0, 32.0 * s));
         case KZIslandModeVolumeHUD:
@@ -701,7 +716,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
         UIColor *tint = p.albumTintEnabled ? self.accentColor : self.primaryTextColor;
         self.compactVisualizer.barColor = tint;
         self.expandedVisualizer.barColor = tint;
-        self.progressSlider.minimumTrackTintColor = tint;
+        self.progressBar.fillColor = tint;
 
         [self updateCornerRadiusForCurrentMode];
         [self setNeedsLayout];
@@ -793,17 +808,18 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.routeBadgeLabel.frame = CGRectMake(textX, 53.0, textW, 13.0);
     self.expandedVisualizer.frame = CGRectMake(w - 40.0, 28.0, 22.0, 16.0);
 
-    CGFloat sliderY = h * 0.54;
-    self.elapsedLabel.frame = CGRectMake(16.0, sliderY - 2.0, 38.0, 16.0);
-    self.remainingLabel.frame = CGRectMake(w - 54.0, sliderY - 2.0, 38.0, 16.0);
-    self.progressSlider.frame = CGRectMake(54.0, sliderY - 8.0, MAX(60.0, w - 108.0), 28.0);
+    // Fluid full-width iOS 26 capsule progress bar with timestamps neatly below
+    CGFloat barY = 74.0;
+    self.progressBar.frame = CGRectMake(18.0, barY, MAX(80.0, w - 36.0), 18.0);
+    self.elapsedLabel.frame = CGRectMake(18.0, barY + 15.0, 48.0, 13.0);
+    self.remainingLabel.frame = CGRectMake(w - 66.0, barY + 15.0, 48.0, 13.0);
 
-    CGFloat btnSize = 38.0;
-    CGFloat btnY = h - btnSize - 10.0;
+    CGFloat btnSize = 46.0;
+    CGFloat btnY = h - btnSize - 6.0;
     CGFloat cx = w * 0.5;
     self.playPauseButton.frame = CGRectMake(cx - btnSize * 0.5, btnY, btnSize, btnSize);
-    self.prevButton.frame = CGRectMake(cx - 64.0 - btnSize * 0.5, btnY, btnSize, btnSize);
-    self.nextButton.frame = CGRectMake(cx + 64.0 - btnSize * 0.5, btnY, btnSize, btnSize);
+    self.prevButton.frame = CGRectMake(cx - 72.0 - btnSize * 0.5, btnY, btnSize, btnSize);
+    self.nextButton.frame = CGRectMake(cx + 72.0 - btnSize * 0.5, btnY, btnSize, btnSize);
 
     // Notice
     self.noticeView.frame = bounds;
@@ -891,8 +907,8 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 - (void)updatePlayingStateOnly:(BOOL)isPlaying {
     self.isPlaying = isPlaying;
     UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightSemibold];
-    [self.playPauseButton setImage:[UIImage systemImageNamed:(isPlaying ? @"pause.fill" : @"play.fill") withConfiguration:cfg]
-                          forState:UIControlStateNormal];
+    UIImage *pImg = [[UIImage systemImageNamed:(isPlaying ? @"pause.fill" : @"play.fill") withConfiguration:cfg] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    [self.playPauseButton setImage:pImg forState:UIControlStateNormal];
     BOOL visEnabled = [KZIslandPrefs sharedPrefs].visualizerEnabled;
     if (isPlaying && visEnabled) {
         [self.compactVisualizer startAnimating];
@@ -930,7 +946,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     UIColor *tint = p.albumTintEnabled ? self.accentColor : self.primaryTextColor;
     self.compactVisualizer.barColor = tint;
     self.expandedVisualizer.barColor = tint;
-    self.progressSlider.minimumTrackTintColor = tint;
+    self.progressBar.fillColor = tint;
 
     BOOL visEnabled = p.visualizerEnabled;
     self.compactVisualizer.hidden = !visEnabled;
@@ -949,7 +965,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     if (self.isScrubbing) return;
     self.elapsedLabel.text = KZFormatDuration(elapsed);
     self.remainingLabel.text = [NSString stringWithFormat:@"-%@", KZFormatDuration(MAX(0, duration - elapsed))];
-    self.progressSlider.value = (duration > 0.5) ? (float)MIN(1.0, MAX(0.0, elapsed / duration)) : 0.0;
+    [self.progressBar setProgress:((duration > 0.5) ? (float)MIN(1.0, MAX(0.0, elapsed / duration)) : 0.0f) animated:NO];
 }
 
 - (void)configureNoticeWithSymbol:(NSString *)symbolName
@@ -1093,10 +1109,17 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 - (void)handleArtworkTap {
     if ([self.delegate respondsToSelector:@selector(islandPillDidTapArtwork)]) [self.delegate islandPillDidTapArtwork];
 }
-- (void)sliderTouchDown { self.isScrubbing = YES; }
-- (void)sliderTouchUp {
+- (void)progressBarDidBeginScrubbing:(id)bar { self.isScrubbing = YES; }
+- (void)progressBar:(id)bar didScrubToFraction:(float)fraction {
+    if (self.currentDuration > 0.5) {
+        NSTimeInterval preview = (double)fraction * self.currentDuration;
+        self.elapsedLabel.text = KZFormatDuration(preview);
+        self.remainingLabel.text = [NSString stringWithFormat:@"-%@", KZFormatDuration(MAX(0, self.currentDuration - preview))];
+    }
+}
+- (void)progressBar:(id)bar didFinishScrubbingAtFraction:(float)fraction {
     self.isScrubbing = NO;
-    if ([self.delegate respondsToSelector:@selector(islandPillDidSeekToFraction:)]) [self.delegate islandPillDidSeekToFraction:self.progressSlider.value];
+    if ([self.delegate respondsToSelector:@selector(islandPillDidSeekToFraction:)]) [self.delegate islandPillDidSeekToFraction:fraction];
 }
 
 - (void)handleVolumePan:(UIPanGestureRecognizer *)gr {
@@ -1115,8 +1138,8 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     if ([self.delegate respondsToSelector:@selector(islandPillDidDragBrightnessTo:)]) [self.delegate islandPillDidDragBrightnessTo:frac];
 }
 
-- (void)flashlightViewDidChangeLevel:(NSUInteger)level {
-    if ([self.delegate respondsToSelector:@selector(islandPillDidChangeFlashlightLevel:)]) [self.delegate islandPillDidChangeFlashlightLevel:level];
+- (void)flashlightViewDidChangeBrightness:(float)brightness level:(NSUInteger)level {
+    if ([self.delegate respondsToSelector:@selector(islandPillDidChangeFlashlightBrightness:level:)]) [self.delegate islandPillDidChangeFlashlightBrightness:brightness level:level];
 }
 - (void)flashlightViewDidTogglePower {
     if ([self.delegate respondsToSelector:@selector(islandPillDidToggleFlashlight)]) [self.delegate islandPillDidToggleFlashlight];

@@ -8,9 +8,9 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>KZIsland v1.2.0 • iOS 26 Edition</string>
+			<string>KZIsland v1.3.0 • iOS 26 Edition</string>
 			<key>footerText</key>
-			<string>Đồng hồ SF Rounded trên mọi kiểu giao diện, đèn pin chùm sáng đa sắc, ẩn thông báo im lặng gốc, sửa hẹn giờ &amp; màn hình khoá.</string>
+			<string>Ảnh bìa app bên thứ 3 (Spotify/YouTube/SoundCloud...), đèn pin vuốt chỉnh sáng mượt thật qua phần cứng, thanh tiến trình iOS 26 &amp; nút nhạc phản hồi tức thì.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -85,7 +85,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>KZIsland v1.2.0 — SF Rounded Clock, Chromatic Flashlight, Live Timer, Hide Stock Ringer • bởi KZ.</string>
+			<string>KZIsland v1.3.0 — 3rd-Party Artwork, Real Torch Dimmer, Fluid Progress Bar, Instant MediaRemote • bởi KZ.</string>
 		</dict>
 	</array>
 	<key>title</key>

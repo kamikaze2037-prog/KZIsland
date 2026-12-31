@@ -24,6 +24,11 @@
 - (BOOL)togglePlayPauseForEventSource:(long long)source;
 - (BOOL)changeTrack:(int)offset eventSource:(long long)source;
 - (void)setNowPlayingInfo:(id)info;
+- (NSDictionary *)_nowPlayingInfo;
+@end
+
+@interface UIImage (KZPrivate)
++ (UIImage *)_applicationIconImageForBundleIdentifier:(NSString *)bundleID format:(int)format scale:(CGFloat)scale;
 @end
 
 @interface SBRingerControl : NSObject

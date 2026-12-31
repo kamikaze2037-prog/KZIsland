@@ -11,11 +11,24 @@ typedef void (*KZMRRegisterFn)(dispatch_queue_t);
 typedef void (*KZMRGetInfoFn)(dispatch_queue_t, void (^)(CFDictionaryRef));
 typedef void (*KZMRGetPlayingFn)(dispatch_queue_t, void (^)(Boolean));
 typedef void (*KZMRSetElapsedFn)(double);
+typedef Boolean (*KZMRSendCommandFn)(int, id);
 
 static KZMRRegisterFn fn_MRRegister = NULL;
 static KZMRGetInfoFn fn_MRGetInfo = NULL;
 static KZMRGetPlayingFn fn_MRGetPlaying = NULL;
 static KZMRSetElapsedFn fn_MRSetElapsed = NULL;
+static KZMRSendCommandFn fn_MRSendCommand = NULL;
+static CFStringRef sym_MRArtworkDataKey = NULL;
+static CFStringRef sym_MRTitleKey = NULL;
+static CFStringRef sym_MRArtistKey = NULL;
+static CFStringRef sym_MRDurationKey = NULL;
+static CFStringRef sym_MRElapsedKey = NULL;
+static CFStringRef sym_MRTimestampKey = NULL;
+static CFStringRef sym_MRRateKey = NULL;
+
+static const int kKZMRTogglePlayPause = 2;
+static const int kKZMRNextTrack = 4;
+static const int kKZMRPreviousTrack = 5;
 
 static void KZLoadMediaRemote(void) {
     static dispatch_once_t onceToken;
@@ -26,8 +39,55 @@ static void KZLoadMediaRemote(void) {
             fn_MRGetInfo = (KZMRGetInfoFn)dlsym(handle, "MRMediaRemoteGetNowPlayingInfo");
             fn_MRGetPlaying = (KZMRGetPlayingFn)dlsym(handle, "MRMediaRemoteGetNowPlayingApplicationIsPlaying");
             fn_MRSetElapsed = (KZMRSetElapsedFn)dlsym(handle, "MRMediaRemoteSetElapsedTime");
+            fn_MRSendCommand = (KZMRSendCommandFn)dlsym(handle, "MRMediaRemoteSendCommand");
+
+            CFStringRef *p;
+            if ((p = (CFStringRef *)dlsym(handle, "kMRMediaRemoteNowPlayingInfoArtworkData"))) sym_MRArtworkDataKey = *p;
+            if ((p = (CFStringRef *)dlsym(handle, "kMRMediaRemoteNowPlayingInfoTitle"))) sym_MRTitleKey = *p;
+            if ((p = (CFStringRef *)dlsym(handle, "kMRMediaRemoteNowPlayingInfoArtist"))) sym_MRArtistKey = *p;
+            if ((p = (CFStringRef *)dlsym(handle, "kMRMediaRemoteNowPlayingInfoDuration"))) sym_MRDurationKey = *p;
+            if ((p = (CFStringRef *)dlsym(handle, "kMRMediaRemoteNowPlayingInfoElapsedTime"))) sym_MRElapsedKey = *p;
+            if ((p = (CFStringRef *)dlsym(handle, "kMRMediaRemoteNowPlayingInfoTimestamp"))) sym_MRTimestampKey = *p;
+            if ((p = (CFStringRef *)dlsym(handle, "kMRMediaRemoteNowPlayingInfoPlaybackRate"))) sym_MRRateKey = *p;
         }
     });
+}
+
+static id KZMRInfoValue(NSDictionary *info, CFStringRef symKey, NSString *fallbackKey) {
+    if (!info) return nil;
+    if (symKey) {
+        id v = info[(__bridge NSString *)symKey];
+        if (v) return v;
+    }
+    return info[fallbackKey];
+}
+
+static UIImage *KZExtractArtworkFromInfo(NSDictionary *info) {
+    if (!info) return nil;
+    id raw = KZMRInfoValue(info, sym_MRArtworkDataKey, @"kMRMediaRemoteNowPlayingInfoArtworkData");
+    if ([raw isKindOfClass:[NSData class]] && ((NSData *)raw).length > 0) {
+        UIImage *img = [UIImage imageWithData:(NSData *)raw];
+        if (img) return img;
+    } else if ([raw isKindOfClass:[UIImage class]]) {
+        return (UIImage *)raw;
+    }
+
+    NSArray *altKeys = @[@"artworkData", @"kMRMediaRemoteNowPlayingInfoArtworkImage", @"artwork", @"MPMediaItemPropertyArtwork"];
+    for (NSString *k in altKeys) {
+        id v = info[k];
+        if (!v) continue;
+        if ([v isKindOfClass:[NSData class]] && ((NSData *)v).length > 0) {
+            UIImage *img = [UIImage imageWithData:(NSData *)v];
+            if (img) return img;
+        } else if ([v isKindOfClass:[UIImage class]]) {
+            return (UIImage *)v;
+        } else if ([v respondsToSelector:@selector(imageWithSize:)]) {
+            UIImage *(*imgFn)(id, SEL, CGSize) = (UIImage *(*)(id, SEL, CGSize))objc_msgSend;
+            UIImage *img = imgFn(v, @selector(imageWithSize:), CGSizeMake(240, 240));
+            if (img) return img;
+        }
+    }
+    return nil;
 }
 
 static NSString *KZFormatCallTime(NSTimeInterval seconds) {
@@ -49,7 +109,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
     return nil;
 }
 
-@interface KZIslandController () <KZIslandPillViewDelegate>
+@interface KZIslandController () <KZIslandPillViewDelegate, UIGestureRecognizerDelegate>
 
 @property (nonatomic, strong) KZIslandWindow *window;
 @property (nonatomic, strong) KZIslandRootViewController *rootVC;
@@ -100,6 +160,13 @@ static AVSystemController *KZSharedAVSystemController(void) {
 @property (nonatomic, assign) BOOL showingTransient;
 @property (nonatomic, assign) KZIslandMode transientMode;
 @property (nonatomic, assign) NSTimeInterval lastRingerEventTime;
+@property (nonatomic, assign) NSTimeInterval lastFlashlightDragTime;
+@property (nonatomic, assign) BOOL hasRealArtwork;
+@property (nonatomic, copy) NSString *lastArtworkTrackKey;
+@property (nonatomic, assign) NSInteger artworkRetryCount;
+@property (nonatomic, strong) UISwipeGestureRecognizer *swipeLeftGR;
+@property (nonatomic, strong) UISwipeGestureRecognizer *swipeRightGR;
+@property (nonatomic, strong) UISwipeGestureRecognizer *swipeUpGR;
 @property (nonatomic, assign) float lastVolume;
 @property (nonatomic, assign) BOOL hasRecordedVolume;
 @property (nonatomic, assign) float lastBrightness;
@@ -209,28 +276,50 @@ static AVSystemController *KZSharedAVSystemController(void) {
 - (void)setupGestures {
     UITapGestureRecognizer *doubleTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleDoubleTap)];
     doubleTap.numberOfTapsRequired = 2;
+    doubleTap.delegate = self;
     [self.pillView addGestureRecognizer:doubleTap];
 
     UITapGestureRecognizer *singleTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleSingleTap)];
     singleTap.numberOfTapsRequired = 1;
+    singleTap.delegate = self;
     [singleTap requireGestureRecognizerToFail:doubleTap];
     [self.pillView addGestureRecognizer:singleTap];
 
     UILongPressGestureRecognizer *longPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(handleLongPress:)];
     longPress.minimumPressDuration = 0.45;
+    longPress.delegate = self;
     [self.pillView addGestureRecognizer:longPress];
 
-    UISwipeGestureRecognizer *swipeLeft = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(handleSwipeLeft)];
-    swipeLeft.direction = UISwipeGestureRecognizerDirectionLeft;
-    [self.pillView addGestureRecognizer:swipeLeft];
+    self.swipeLeftGR = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(handleSwipeLeft)];
+    self.swipeLeftGR.direction = UISwipeGestureRecognizerDirectionLeft;
+    self.swipeLeftGR.delegate = self;
+    [self.pillView addGestureRecognizer:self.swipeLeftGR];
 
-    UISwipeGestureRecognizer *swipeRight = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(handleSwipeRight)];
-    swipeRight.direction = UISwipeGestureRecognizerDirectionRight;
-    [self.pillView addGestureRecognizer:swipeRight];
+    self.swipeRightGR = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(handleSwipeRight)];
+    self.swipeRightGR.direction = UISwipeGestureRecognizerDirectionRight;
+    self.swipeRightGR.delegate = self;
+    [self.pillView addGestureRecognizer:self.swipeRightGR];
 
-    UISwipeGestureRecognizer *swipeUp = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(handleSwipeUp)];
-    swipeUp.direction = UISwipeGestureRecognizerDirectionUp;
-    [self.pillView addGestureRecognizer:swipeUp];
+    self.swipeUpGR = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(handleSwipeUp)];
+    self.swipeUpGR.direction = UISwipeGestureRecognizerDirectionUp;
+    self.swipeUpGR.delegate = self;
+    [self.pillView addGestureRecognizer:self.swipeUpGR];
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
+    // 1) Never intercept touches on buttons / progress bar / controls -> ZERO tap delay!
+    UIView *v = touch.view;
+    while (v && v != self.pillView) {
+        if ([v isKindOfClass:[UIControl class]]) {
+            return NO;
+        }
+        v = v.superview;
+    }
+    // 2) Never let swipe/tap/longPress steal vertical drags on the Flashlight panel!
+    if (self.overlayCardMode == KZIslandModeFlashlightCard) {
+        return NO;
+    }
+    return YES;
 }
 
 - (void)registerObservers {
@@ -245,6 +334,8 @@ static AVSystemController *KZSharedAVSystemController(void) {
                name:@"kMRMediaRemoteNowPlayingApplicationIsPlayingDidChangeNotification" object:nil];
     [nc addObserver:self selector:@selector(handleMediaInfoDidChange)
                name:@"kMRMediaRemoteNowPlayingApplicationDidChangeNotification" object:nil];
+    [nc addObserver:self selector:@selector(handleMediaInfoDidChange)
+               name:@"kMRMediaRemoteNowPlayingInfoArtworkDidChangeNotification" object:nil];
 
     [UIDevice currentDevice].batteryMonitoringEnabled = YES;
     self.lastBatteryState = [UIDevice currentDevice].batteryState;
@@ -561,13 +652,123 @@ static AVSystemController *KZSharedAVSystemController(void) {
 #pragma mark - MediaRemote Integration (Anti-Flicker)
 
 - (void)handleMediaInfoDidChange {
-    // Ignore bounce right after tapping Play/Pause to avoid flickering
-    if (CACurrentMediaTime() - self.lastMediaTapTime < 0.25) {
+    if (CACurrentMediaTime() - self.lastMediaTapTime < 0.20) {
         return;
     }
     dispatch_async(dispatch_get_main_queue(), ^{
         [self refreshMediaInfo];
     });
+}
+
+- (void)handleDirectNowPlayingInfo:(NSDictionary *)info {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (info && info.count > 0) {
+            [self processNowPlayingDictionary:info fromMRCallback:NO];
+        }
+        if (CACurrentMediaTime() - self.lastMediaTapTime >= 0.20) {
+            [self refreshMediaInfo];
+        }
+    });
+}
+
+- (UIImage *)currentNowPlayingAppIconFallback {
+    Class cls = NSClassFromString(@"SBMediaController");
+    if (!cls) return nil;
+    SBMediaController *mc = (SBMediaController *)[cls sharedInstance];
+    if (!mc || ![mc respondsToSelector:@selector(nowPlayingApplication)]) return nil;
+    SBApplication *app = [mc nowPlayingApplication];
+    NSString *bundleID = app.bundleIdentifier;
+    if (bundleID.length > 0 && [UIImage respondsToSelector:@selector(_applicationIconImageForBundleIdentifier:format:scale:)]) {
+        return [UIImage _applicationIconImageForBundleIdentifier:bundleID format:0 scale:[UIScreen mainScreen].scale];
+    }
+    return nil;
+}
+
+- (void)processNowPlayingDictionary:(NSDictionary *)info fromMRCallback:(BOOL)fromMR {
+    KZLoadMediaRemote();
+    if (!info || info.count == 0) {
+        if (fromMR) {
+            self.hasMedia = NO;
+            self.isPlaying = NO;
+            self.mediaTitle = nil;
+            self.mediaArtist = nil;
+            self.mediaArtwork = nil;
+            self.hasRealArtwork = NO;
+            self.lastArtworkTrackKey = nil;
+            if (self.overlayCardMode == KZIslandModeExpandedMusic) {
+                self.overlayCardMode = KZIslandModeIdle;
+            }
+            [self updatePresentationAnimated:YES];
+        }
+        return;
+    }
+
+    NSString *newTitle = KZMRInfoValue(info, sym_MRTitleKey, @"kMRMediaRemoteNowPlayingInfoTitle");
+    NSString *newArtist = KZMRInfoValue(info, sym_MRArtistKey, @"kMRMediaRemoteNowPlayingInfoArtist");
+    NSNumber *durationNum = KZMRInfoValue(info, sym_MRDurationKey, @"kMRMediaRemoteNowPlayingInfoDuration");
+    NSNumber *elapsedNum = KZMRInfoValue(info, sym_MRElapsedKey, @"kMRMediaRemoteNowPlayingInfoElapsedTime");
+    NSDate *timestamp = KZMRInfoValue(info, sym_MRTimestampKey, @"kMRMediaRemoteNowPlayingInfoTimestamp");
+    NSNumber *rateNum = KZMRInfoValue(info, sym_MRRateKey, @"kMRMediaRemoteNowPlayingInfoPlaybackRate");
+
+    NSString *trackKey = [NSString stringWithFormat:@"%@|%@", newTitle ?: @"", newArtist ?: @""];
+    BOOL trackChanged = ![trackKey isEqualToString:(self.lastArtworkTrackKey ?: @"")];
+    if (trackChanged) {
+        self.lastArtworkTrackKey = trackKey;
+        self.hasRealArtwork = NO;
+        self.artworkRetryCount = 0;
+    }
+
+    self.mediaTitle = newTitle;
+    self.mediaArtist = newArtist;
+    if (durationNum) self.mediaDuration = durationNum.doubleValue;
+    if (elapsedNum) self.mediaBaseElapsed = elapsedNum.doubleValue;
+    self.mediaTimestamp = timestamp ?: [NSDate date];
+
+    UIImage *extracted = KZExtractArtworkFromInfo(info);
+    if (!extracted) {
+        // Also check SBMediaController _nowPlayingInfo for third-party apps
+        Class cls = NSClassFromString(@"SBMediaController");
+        SBMediaController *mc = cls ? (SBMediaController *)[cls sharedInstance] : nil;
+        if (mc && [mc respondsToSelector:@selector(_nowPlayingInfo)]) {
+            NSDictionary *sbInfo = [mc _nowPlayingInfo];
+            if ([sbInfo isKindOfClass:[NSDictionary class]]) {
+                extracted = KZExtractArtworkFromInfo(sbInfo);
+            }
+        }
+    }
+
+    if (extracted) {
+        self.mediaArtwork = extracted;
+        self.hasRealArtwork = YES;
+    } else if (!self.hasRealArtwork) {
+        // Fallback to third-party app icon until real artwork arrives
+        UIImage *appIcon = [self currentNowPlayingAppIconFallback];
+        if (appIcon) self.mediaArtwork = appIcon;
+
+        // Smart retries because Spotify / YouTube / SoundCloud download cover art asynchronously!
+        if (self.artworkRetryCount < 3 && (newTitle.length > 0 || newArtist.length > 0)) {
+            self.artworkRetryCount++;
+            double delay = (self.artworkRetryCount == 1) ? 0.35 : ((self.artworkRetryCount == 2) ? 0.90 : 1.80);
+            NSString *expectedKey = [trackKey copy];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if (!self.hasRealArtwork && [expectedKey isEqualToString:(self.lastArtworkTrackKey ?: @"")]) {
+                    [self refreshMediaInfo];
+                }
+            });
+        }
+    }
+
+    self.hasMedia = (self.mediaTitle.length > 0 || self.mediaArtist.length > 0 || self.hasRealArtwork);
+    if (rateNum) self.isPlaying = (rateNum.doubleValue > 0.01);
+
+    if (fromMR && fn_MRGetPlaying) {
+        fn_MRGetPlaying(dispatch_get_main_queue(), ^(Boolean playing) {
+            self.isPlaying = (BOOL)playing;
+            [self applyMediaToPill];
+        });
+    } else {
+        [self applyMediaToPill];
+    }
 }
 
 - (void)refreshAudioRouteName {
@@ -594,51 +795,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
     fn_MRGetInfo(dispatch_get_main_queue(), ^(CFDictionaryRef infoRef) {
         __strong typeof(weakSelf) self = weakSelf;
         if (!self) return;
-
-        NSDictionary *info = (__bridge NSDictionary *)infoRef;
-        if (!info || info.count == 0) {
-            self.hasMedia = NO;
-            self.isPlaying = NO;
-            self.mediaTitle = nil;
-            self.mediaArtist = nil;
-            self.mediaArtwork = nil;
-            if (self.overlayCardMode == KZIslandModeExpandedMusic) {
-                self.overlayCardMode = KZIslandModeIdle;
-            }
-            [self updatePresentationAnimated:YES];
-            return;
-        }
-
-        self.mediaTitle = info[@"kMRMediaRemoteNowPlayingInfoTitle"];
-        self.mediaArtist = info[@"kMRMediaRemoteNowPlayingInfoArtist"];
-        NSData *artData = info[@"kMRMediaRemoteNowPlayingInfoArtworkData"];
-        NSNumber *durationNum = info[@"kMRMediaRemoteNowPlayingInfoDuration"];
-        NSNumber *elapsedNum = info[@"kMRMediaRemoteNowPlayingInfoElapsedTime"];
-        NSDate *timestamp = info[@"kMRMediaRemoteNowPlayingInfoTimestamp"];
-        NSNumber *rateNum = info[@"kMRMediaRemoteNowPlayingInfoPlaybackRate"];
-
-        self.mediaDuration = durationNum ? durationNum.doubleValue : 0.0;
-        self.mediaBaseElapsed = elapsedNum ? elapsedNum.doubleValue : 0.0;
-        self.mediaTimestamp = timestamp ?: [NSDate date];
-        self.hasMedia = (self.mediaTitle.length > 0 || self.mediaArtist.length > 0 || artData != nil);
-
-        if (artData && artData.length > 0) {
-            UIImage *img = [UIImage imageWithData:artData];
-            if (img) self.mediaArtwork = img;
-        } else {
-            self.mediaArtwork = nil;
-        }
-
-        if (rateNum) self.isPlaying = (rateNum.doubleValue > 0.01);
-
-        if (fn_MRGetPlaying) {
-            fn_MRGetPlaying(dispatch_get_main_queue(), ^(Boolean playing) {
-                self.isPlaying = (BOOL)playing;
-                [self applyMediaToPill];
-            });
-        } else {
-            [self applyMediaToPill];
-        }
+        [self processNowPlayingDictionary:(__bridge NSDictionary *)infoRef fromMRCallback:YES];
     });
 }
 
@@ -813,6 +970,7 @@ static AVSystemController *KZSharedAVSystemController(void) {
 
 - (void)handleFlashlightLevelChanged:(NSUInteger)level {
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (CACurrentMediaTime() - self.lastFlashlightDragTime < 0.35) return;
         BOOL wasOn = (self.flashlightLevel > 0);
         BOOL nowOn = (level > 0);
         if (level == self.flashlightLevel) return;
@@ -1093,21 +1251,49 @@ static AVSystemController *KZSharedAVSystemController(void) {
     return [ctrl level];
 }
 
-- (void)setHardwareFlashlightLevel:(NSUInteger)level {
+- (void)applyAVCaptureTorchBrightness:(float)brightness {
+    AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
+    if (!device || ![device hasTorch]) return;
+    NSError *err = nil;
+    if ([device lockForConfiguration:&err]) {
+        if (brightness <= 0.01f) {
+            if (device.torchMode != AVCaptureTorchModeOff) {
+                [device setTorchMode:AVCaptureTorchModeOff];
+            }
+        } else {
+            float clamped = MAX(0.05f, MIN(1.0f, brightness));
+            [device setTorchModeOnWithLevel:clamped error:nil];
+        }
+        [device unlockForConfiguration];
+    }
+}
+
+- (void)setHardwareFlashlightBrightness:(float)brightness level:(NSUInteger)level {
+    self.lastFlashlightDragTime = CACurrentMediaTime();
+    self.flashlightLevel = (brightness <= 0.01f) ? 0 : MAX(1, MIN(4, level));
+
+    // Sync real hardware LED smoothly via AVCaptureDevice (instant & continuous on iPhone 7!)
+    [self applyAVCaptureTorchBrightness:brightness];
+
+    // Also keep SpringBoard SBUIFlashlightController state synced
     Class cls = NSClassFromString(@"SBUIFlashlightController");
-    if (!cls || ![cls respondsToSelector:@selector(sharedInstance)]) return;
-    SBUIFlashlightController *ctrl = (SBUIFlashlightController *)[cls sharedInstance];
-    if (!ctrl) return;
-    self.flashlightLevel = MIN(4, level);
-    if (self.flashlightLevel == 0) {
-        if ([ctrl respondsToSelector:@selector(turnFlashlightOffForReason:)]) [ctrl turnFlashlightOffForReason:@"KZIsland"];
-        else if ([ctrl respondsToSelector:@selector(setLevel:withReason:)]) [ctrl setLevel:0 withReason:@"KZIsland"];
-    } else if ([ctrl respondsToSelector:@selector(setLevel:withReason:)]) {
-        [ctrl setLevel:self.flashlightLevel withReason:@"KZIsland"];
-    } else if ([ctrl respondsToSelector:@selector(turnFlashlightOnForReason:)]) {
-        [ctrl turnFlashlightOnForReason:@"KZIsland"];
+    if (cls && [cls respondsToSelector:@selector(sharedInstance)]) {
+        SBUIFlashlightController *ctrl = (SBUIFlashlightController *)[cls sharedInstance];
+        if (ctrl) {
+            if (self.flashlightLevel == 0) {
+                if ([ctrl respondsToSelector:@selector(turnFlashlightOffForReason:)]) [ctrl turnFlashlightOffForReason:@"KZIsland"];
+                else if ([ctrl respondsToSelector:@selector(setLevel:withReason:)]) [ctrl setLevel:0 withReason:@"KZIsland"];
+            } else if ([ctrl respondsToSelector:@selector(setLevel:withReason:)]) {
+                [ctrl setLevel:self.flashlightLevel withReason:@"KZIsland"];
+            }
+        }
     }
     [self.pillView updateIndicatorsWithFlashlightOn:(self.flashlightLevel > 0) recording:self.screenRecording];
+}
+
+- (void)setHardwareFlashlightLevel:(NSUInteger)level {
+    float bri = (level == 0) ? 0.0f : (float)MIN(4, level) / 4.0f;
+    [self setHardwareFlashlightBrightness:bri level:level];
 }
 
 - (void)toggleFlashlight {
@@ -1151,33 +1337,48 @@ static AVSystemController *KZSharedAVSystemController(void) {
     [self triggerHapticLight];
     self.lastMediaTapTime = CACurrentMediaTime();
 
-    // Optimistic UI update ONLY — zero flicker, zero full relayout!
     BOOL newState = !self.isPlaying;
     self.isPlaying = newState;
     [self.pillView updatePlayingStateOnly:newState];
 
-    Class cls = NSClassFromString(@"SBMediaController");
-    if (!cls) return;
-    SBMediaController *mc = (SBMediaController *)[cls sharedInstance];
-    if ([mc respondsToSelector:@selector(togglePlayPauseForEventSource:)]) {
-        [mc togglePlayPauseForEventSource:0];
+    KZLoadMediaRemote();
+    if (fn_MRSendCommand) {
+        fn_MRSendCommand(kKZMRTogglePlayPause, nil);
+        return;
     }
+    Class cls = NSClassFromString(@"SBMediaController");
+    SBMediaController *mc = cls ? (SBMediaController *)[cls sharedInstance] : nil;
+    if (mc && [mc respondsToSelector:@selector(togglePlayPauseForEventSource:)]) [mc togglePlayPauseForEventSource:0];
 }
 
 - (void)islandPillDidTapNext {
     [self triggerHapticLight];
-    Class cls = NSClassFromString(@"SBMediaController");
-    if (!cls) return;
-    SBMediaController *mc = (SBMediaController *)[cls sharedInstance];
-    if ([mc respondsToSelector:@selector(changeTrack:eventSource:)]) [mc changeTrack:1 eventSource:0];
+    KZLoadMediaRemote();
+    if (fn_MRSendCommand) {
+        fn_MRSendCommand(kKZMRNextTrack, nil);
+    } else {
+        Class cls = NSClassFromString(@"SBMediaController");
+        SBMediaController *mc = cls ? (SBMediaController *)[cls sharedInstance] : nil;
+        if (mc && [mc respondsToSelector:@selector(changeTrack:eventSource:)]) [mc changeTrack:1 eventSource:0];
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.18 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [self refreshMediaInfo];
+    });
 }
 
 - (void)islandPillDidTapPrevious {
     [self triggerHapticLight];
-    Class cls = NSClassFromString(@"SBMediaController");
-    if (!cls) return;
-    SBMediaController *mc = (SBMediaController *)[cls sharedInstance];
-    if ([mc respondsToSelector:@selector(changeTrack:eventSource:)]) [mc changeTrack:-1 eventSource:0];
+    KZLoadMediaRemote();
+    if (fn_MRSendCommand) {
+        fn_MRSendCommand(kKZMRPreviousTrack, nil);
+    } else {
+        Class cls = NSClassFromString(@"SBMediaController");
+        SBMediaController *mc = cls ? (SBMediaController *)[cls sharedInstance] : nil;
+        if (mc && [mc respondsToSelector:@selector(changeTrack:eventSource:)]) [mc changeTrack:-1 eventSource:0];
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.18 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [self refreshMediaInfo];
+    });
 }
 
 - (void)islandPillDidTapArtwork {
@@ -1224,9 +1425,9 @@ static AVSystemController *KZSharedAVSystemController(void) {
                                                               repeats:NO];
 }
 
-- (void)islandPillDidChangeFlashlightLevel:(NSUInteger)level {
-    [self triggerHapticLight];
-    [self setHardwareFlashlightLevel:level];
+- (void)islandPillDidChangeFlashlightBrightness:(float)brightness level:(NSUInteger)level {
+    if (level != self.flashlightLevel) [self triggerHapticLight];
+    [self setHardwareFlashlightBrightness:brightness level:level];
 }
 
 - (void)islandPillDidToggleFlashlight {

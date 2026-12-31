@@ -8,6 +8,7 @@
 - (void)reloadPreferences;
 - (void)toggleExpanded;
 - (void)handleMediaInfoDidChange;
+- (void)handleDirectNowPlayingInfo:(NSDictionary *)info;
 
 - (void)handleHardwareVolume:(float)volume;
 - (void)handleHardwareVolumeButtonDelta;

@@ -50,7 +50,11 @@ static void KZToggleExpandCallback(CFNotificationCenterRef center,
 
 - (void)setNowPlayingInfo:(id)info {
     %orig;
-    [[KZIslandController sharedInstance] handleMediaInfoDidChange];
+    if ([info isKindOfClass:[NSDictionary class]]) {
+        [[KZIslandController sharedInstance] handleDirectNowPlayingInfo:(NSDictionary *)info];
+    } else {
+        [[KZIslandController sharedInstance] handleMediaInfoDidChange];
+    }
 }
 
 %end

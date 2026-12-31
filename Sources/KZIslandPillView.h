@@ -23,7 +23,7 @@ typedef NS_ENUM(NSInteger, KZIslandMode) {
 - (void)islandPillDidSeekToFraction:(float)fraction;
 - (void)islandPillDidDragVolumeTo:(float)volume;
 - (void)islandPillDidDragBrightnessTo:(float)brightness;
-- (void)islandPillDidChangeFlashlightLevel:(NSUInteger)level;
+- (void)islandPillDidChangeFlashlightBrightness:(float)brightness level:(NSUInteger)level;
 - (void)islandPillDidToggleFlashlight;
 - (void)islandPillDidStartQuickTimerSeconds:(NSTimeInterval)seconds;
 - (void)islandPillDidToggleTimerPause;
