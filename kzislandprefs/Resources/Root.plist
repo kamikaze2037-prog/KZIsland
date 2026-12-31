@@ -8,9 +8,9 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>KZIsland v1.7.5 • Fix Split1125 &amp; Respring Pill</string>
+			<string>KZIsland v1.7.6 • StatusBar X Split828 (Ổn định @2x)</string>
 			<key>footerText</key>
-			<string>Sửa lỗi chồng 12 giao diện trong pill sau respring (_currentMode init) và sửa kẹp biên trực tiếp trên displayItems/foregroundView cho _UIStatusBarVisualProvider_Split1125 (iOS 15.8.8).</string>
+			<string>Bỏ hoàn toàn hack transform gây chớp/mất status bar, chuyển sang _UIStatusBarVisualProvider_Split828 gốc @2x chuẩn Little16 cho iPhone 7/8 (375x667@2x) kèm cân chỉnh notchSize và edgeInsets.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -93,7 +93,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>KZIsland v1.7.5 — Pure OLED Black • 6 Notch Shapes • StatusBar X Split1125 • bởi KZ.</string>
+			<string>KZIsland v1.7.6 — Pure OLED Black • 6 Notch Shapes • StatusBar X Split828 @2x • bởi KZ.</string>
 		</dict>
 	</array>
 	<key>title</key>

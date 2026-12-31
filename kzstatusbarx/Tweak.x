@@ -40,8 +40,10 @@ static Class KZSBTargetSplitClass(void) {
     static Class cached = Nil;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        // Confirmed on iPhone 7 iOS 15.8.8: _UIStatusBarVisualProvider_Split1125 is the real class!
+        // Little16 (proven on iPhone 8 375x667@2x, iOS 15–16):
+        // Prefer Split828 (Apple's native @2x split status bar!) instead of @3x Split1125!
         NSArray<NSString *> *candidates = @[
+            @"_UIStatusBarVisualProvider_Split828",
             @"_UIStatusBarVisualProvider_Split1125",
             @"_UIStatusBarVisualProvider_Split54",
             @"_UIStatusBarVisualProvider_Split58",
@@ -85,181 +87,44 @@ static BOOL KZSBShouldReplaceProviderClass(Class cls) {
 - (Class)_visualProviderClass;
 - (void)_setVisualProviderClass:(Class)cls;
 - (UIScreen *)_effectiveTargetScreen;
-- (UIView *)foregroundView;
-- (NSDictionary *)regions;
 - (id)visualProvider;
-@end
-
-@interface UIStatusBar_Modern : UIView
-- (_UIStatusBar *)statusBar;
 @end
 
 @interface SBIconListGridLayoutConfiguration : NSObject
 - (NSUInteger)numberOfPortraitRows;
 @end
 
-static CGFloat KZSBScreenWidth(void) {
-    CGRect b = [UIScreen mainScreen].bounds;
-    CGFloat w = MIN(CGRectGetWidth(b), CGRectGetHeight(b));
-    return (w >= 300.0 && w <= 500.0) ? w : 375.0;
-}
-
-static NSArray<UIView *> *KZSBDisplayItemViewsForRegion(id region) {
-    if (!region) return @[];
-    NSMutableArray<UIView *> *out = [NSMutableArray array];
-    id items = nil;
-    NSArray<NSString *> *selectors = @[@"currentEnabledDisplayItems", @"enabledDisplayItems", @"displayItems"];
-    for (NSString *selName in selectors) {
-        SEL sel = NSSelectorFromString(selName);
-        if ([region respondsToSelector:sel]) {
-            @try {
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
-                items = [region performSelector:sel];
-#pragma clang diagnostic pop
-            } @catch (__unused NSException *e) {
-                items = nil;
-            }
-            if ([items respondsToSelector:@selector(count)] && [(NSArray *)items count] > 0) {
-                break;
-            }
-        }
-    }
-    if (items && [items conformsToProtocol:@protocol(NSFastEnumeration)]) {
-        for (id item in (id<NSFastEnumeration>)items) {
-            UIView *v = nil;
-            @try {
-                if ([item respondsToSelector:@selector(view)]) {
-                    v = [item performSelector:@selector(view)];
-                } else {
-                    v = [item valueForKey:@"view"];
-                }
-            } @catch (__unused NSException *e) {}
-            if ([v isKindOfClass:[UIView class]] && v.superview && !v.hidden && v.alpha > 0.05) {
-                if (![out containsObject:v]) {
-                    [out addObject:v];
-                }
-            }
-        }
-    }
-    return out;
-}
-
-static void KZSBCollectForegroundFallback(UIView *container, UIView *coordView, CGFloat midX,
-                                          NSMutableArray<UIView *> *leadOut,
-                                          NSMutableArray<UIView *> *trailOut,
-                                          int depth) {
-    if (!container || depth > 4) return;
-    for (UIView *sub in container.subviews) {
-        if (sub.hidden || sub.alpha < 0.05) continue;
-        // Skip pill/background shapes
-        NSString *cls = NSStringFromClass([sub class]);
-        if ([cls containsString:@"Pill"] && depth == 0) continue;
-
-        CGRect f = [sub convertRect:sub.bounds toView:coordView];
-        if (CGRectGetWidth(f) < 1.0 || CGRectGetHeight(f) < 1.0) continue;
-
-        // If subview is a wide wrapper covering the whole bar, descend into it
-        if (CGRectGetWidth(f) > 160.0 && sub.subviews.count > 0) {
-            KZSBCollectForegroundFallback(sub, coordView, midX, leadOut, trailOut, depth + 1);
-            continue;
-        }
-        // Treat compact icon/text view or sub-group as a single atomic unit
-        if (CGRectGetMidX(f) < midX) {
-            if (![leadOut containsObject:sub]) [leadOut addObject:sub];
-        } else {
-            if (![trailOut containsObject:sub]) [trailOut addObject:sub];
-        }
-    }
-}
-
-static NSArray<UIView *> *KZSBRemoveNestedViews(NSArray<UIView *> *views) {
-    NSMutableArray<UIView *> *top = [NSMutableArray array];
-    for (UIView *candidate in views) {
-        BOOL nested = NO;
-        for (UIView *other in views) {
-            if (other != candidate && [candidate isDescendantOfView:other]) {
-                nested = YES;
-                break;
-            }
-        }
-        if (!nested) [top addObject:candidate];
-    }
-    return top;
-}
-
-static CGRect KZSBMeasureAndReset(NSArray<UIView *> *views, UIView *coordView) {
-    CGRect u = CGRectNull;
-    for (UIView *v in views) {
-        if (!CGAffineTransformIsIdentity(v.transform)) {
-            v.transform = CGAffineTransformIdentity;
-        }
-        CGRect f = [v convertRect:v.bounds toView:coordView];
-        if (CGRectGetWidth(f) < 1.0 || CGRectGetHeight(f) < 1.0) continue;
-        u = CGRectIsNull(u) ? f : CGRectUnion(u, f);
-    }
-    return u;
-}
-
-static CGFloat KZSBApplyShift(NSArray<UIView *> *views, CGRect vis, CGFloat refW, BOOL isLeading, CGFloat edgeMargin) {
-    if (views.count == 0 || CGRectIsNull(vis) || CGRectGetWidth(vis) < 2.0) return 0.0;
-    CGFloat dx = 0.0;
-    if (isLeading) {
-        if (CGRectGetMinX(vis) < edgeMargin || (CGRectGetMinX(vis) > 58.0 && CGRectGetMaxX(vis) < refW * 0.42)) {
-            dx = edgeMargin - CGRectGetMinX(vis);
-        }
-    } else {
-        CGFloat targetMaxX = refW - edgeMargin;
-        if (CGRectGetMaxX(vis) > targetMaxX || (CGRectGetMaxX(vis) < refW - 58.0 && CGRectGetMinX(vis) > refW * 0.58)) {
-            dx = targetMaxX - CGRectGetMaxX(vis);
-        }
-    }
-    if (fabs(dx) > 0.5 && fabs(dx) < 260.0) {
-        CGAffineTransform tx = CGAffineTransformMakeTranslation(dx, 0.0);
-        for (UIView *v in views) {
-            v.transform = tx;
-        }
-        return dx;
-    }
-    return 0.0;
-}
-
-static NSString *KZSBFmtRect(CGRect r) {
-    if (CGRectIsNull(r)) return @"null";
-    return [NSString stringWithFormat:@"%.0f,%.0f,%.0f,%.0f",
-            r.origin.x, r.origin.y, r.size.width, r.size.height];
-}
-
-static void KZSBWriteDiagIfSpringBoard(_UIStatusBar *sb, UIView *fg,
-                                       NSInteger leadCount, NSInteger trailCount,
-                                       BOOL usedFallback,
-                                       CGRect leadVis, CGRect trailVis,
-                                       CGFloat dxL, CGFloat dxR) {
+static void KZSBRecordDiag(_UIStatusBar *sb) {
     NSString *bundleID = [NSBundle mainBundle].bundleIdentifier ?: @"";
     if (![bundleID isEqualToString:@"com.apple.springboard"]) return;
     NSTimeInterval now = CACurrentMediaTime();
-    if (now - gLastDiagWriteTime < 1.5) return;
+    if (now - gLastDiagWriteTime < 2.5) return;
     gLastDiagWriteTime = now;
 
     @try {
         id vp = [sb respondsToSelector:@selector(visualProvider)] ? [sb visualProvider] : nil;
         NSString *vpName = vp ? NSStringFromClass([vp class]) : @"nil";
         NSString *nsStr = @"?";
+        double cr = -1.0;
         if (vp) {
             Class vpCls = [vp class];
-            SEL nsSel = @selector(notchSize);
-            if ([vpCls respondsToSelector:nsSel]) {
+            if ([vpCls respondsToSelector:@selector(notchSize)]) {
                 CGSize (*fn)(id, SEL) = (CGSize (*)(id, SEL))objc_msgSend;
-                CGSize ns = fn(vpCls, nsSel);
+                CGSize ns = fn(vpCls, @selector(notchSize));
                 nsStr = [NSString stringWithFormat:@"%.0fx%.0f", ns.width, ns.height];
+            }
+            if ([vpCls respondsToSelector:@selector(cornerRadius)]) {
+                double (*crFn)(id, SEL) = (double (*)(id, SEL))objc_msgSend;
+                cr = crFn(vpCls, @selector(cornerRadius));
             }
         }
         NSString *info = [NSString stringWithFormat:
-            @"vp=%@ ns=%@\nsb=%@ fgSubs=%lu fb=%d\nlCnt=%ld lvis=%@ dxL=%.1f\ntCnt=%ld tvis=%@ dxR=%.1f",
-            vpName, nsStr,
-            KZSBFmtRect(sb.frame), (unsigned long)fg.subviews.count, usedFallback ? 1 : 0,
-            (long)leadCount, KZSBFmtRect(leadVis), dxL,
-            (long)trailCount, KZSBFmtRect(trailVis), dxR];
+            @"vp=%@\nns=%@ cr=%.0f\nsb=%.0f,%.0f,%.0f,%.0f\nscreen=%.0fx%.0f@%.0f",
+            vpName, nsStr, cr,
+            sb.frame.origin.x, sb.frame.origin.y, sb.frame.size.width, sb.frame.size.height,
+            [UIScreen mainScreen].bounds.size.width,
+            [UIScreen mainScreen].bounds.size.height,
+            [UIScreen mainScreen].nativeScale];
 
         CFPreferencesSetAppValue((__bridge CFStringRef)kKZDiagKey,
                                  (__bridge CFPropertyListRef)info,
@@ -268,69 +133,7 @@ static void KZSBWriteDiagIfSpringBoard(_UIStatusBar *sb, UIView *fg,
     } @catch (__unused NSException *e) {}
 }
 
-static void KZSBApplyLayoutFix(_UIStatusBar *sb) {
-    if (!sb) return;
-    @try {
-        UIScreen *screen = [sb respondsToSelector:@selector(_effectiveTargetScreen)] ? [sb _effectiveTargetScreen] : nil;
-        if (!KZSBIsPhoneScreen(screen)) return;
-
-        CGFloat barW = CGRectGetWidth(sb.bounds);
-        CGFloat barH = CGRectGetHeight(sb.bounds);
-        if (barW < 280.0 || barH < 10.0) return;
-
-        // Leave Control Center's expanded status bar completely untouched
-        Class ccCls = NSClassFromString(@"CCUIStatusBar");
-        if (ccCls && ([sb.superview isKindOfClass:ccCls] || [sb.superview.superview isKindOfClass:ccCls])) {
-            return;
-        }
-
-        CGFloat screenW = KZSBScreenWidth();
-        if (barW > screenW + 240.0) return;
-
-        UIView *fg = [sb respondsToSelector:@selector(foregroundView)] ? [sb foregroundView] : sb;
-        if (!fg) fg = sb;
-        if (fg != sb && !CGAffineTransformIsIdentity(fg.transform)) {
-            fg.transform = CGAffineTransformIdentity;
-            if (barW <= screenW + 2.0) {
-                fg.frame = sb.bounds;
-            }
-        }
-
-        CGFloat refW = MIN(barW, screenW);
-        CGFloat midX = refW * 0.5;
-        NSDictionary *regions = [sb respondsToSelector:@selector(regions)] ? [sb regions] : nil;
-
-        NSArray<UIView *> *leadRaw = [regions isKindOfClass:[NSDictionary class]]
-                                     ? KZSBDisplayItemViewsForRegion(regions[@"leading"]) : @[];
-        NSArray<UIView *> *trailRaw = [regions isKindOfClass:[NSDictionary class]]
-                                      ? KZSBDisplayItemViewsForRegion(regions[@"trailing"]) : @[];
-
-        BOOL usedFallback = NO;
-        if (leadRaw.count == 0 && trailRaw.count == 0) {
-            usedFallback = YES;
-            NSMutableArray<UIView *> *lfb = [NSMutableArray array];
-            NSMutableArray<UIView *> *tfb = [NSMutableArray array];
-            KZSBCollectForegroundFallback(fg, sb, midX, lfb, tfb, 0);
-            leadRaw = lfb;
-            trailRaw = tfb;
-        }
-
-        NSArray<UIView *> *leadViews = KZSBRemoveNestedViews(leadRaw);
-        NSArray<UIView *> *trailViews = KZSBRemoveNestedViews(trailRaw);
-
-        // Reset transforms before measuring so repeated layout passes never accumulate drift
-        CGRect leadVis = KZSBMeasureAndReset(leadViews, sb);
-        CGRect trailVis = KZSBMeasureAndReset(trailViews, sb);
-
-        CGFloat dxL = KZSBApplyShift(leadViews, leadVis, refW, YES, 18.0);
-        CGFloat dxR = KZSBApplyShift(trailViews, trailVis, refW, NO, 18.0);
-
-        // Ensure edge regions aren't clipped by parent bounds during transition
-        KZSBWriteDiagIfSpringBoard(sb, fg, leadViews.count, trailViews.count, usedFallback, leadVis, trailVis, dxL, dxR);
-    } @catch (__unused NSException *e) {}
-}
-
-#pragma mark - iPhone X Split Status Bar Selection (iOS 15.8.8 Real Entry Points)
+#pragma mark - Native iPhone X/XR (@2x Split828) Provider Selection — ZERO transform hacks, ZERO flicker!
 
 %group StatusBarXCore
 
@@ -368,32 +171,7 @@ static void KZSBApplyLayoutFix(_UIStatusBar *sb) {
         }
     }
     %orig;
-}
-
-- (void)layoutSubviews {
-    %orig;
-    KZSBApplyLayoutFix(self);
-    __weak _UIStatusBar *weakSelf = self;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        __strong _UIStatusBar *s = weakSelf;
-        if (s) KZSBApplyLayoutFix(s);
-    });
-}
-
-%end
-
-%end
-
-%group ModernSBHook
-
-%hook UIStatusBar_Modern
-
-- (void)layoutSubviews {
-    %orig;
-    _UIStatusBar *sb = [self respondsToSelector:@selector(statusBar)] ? [self statusBar] : nil;
-    if (sb) {
-        KZSBApplyLayoutFix(sb);
-    }
+    KZSBRecordDiag(self);
 }
 
 %end
@@ -415,6 +193,10 @@ static void KZSBApplyLayoutFix(_UIStatusBar *sb) {
 + (Class)class {
     Class target = KZSBTargetSplitClass();
     return target ?: %orig;
+}
+
++ (double)cornerRadius {
+    return 30.0;
 }
 
 %end
@@ -453,54 +235,70 @@ static void KZSBApplyLayoutFix(_UIStatusBar *sb) {
 
 %end
 
-#pragma mark - Proven Height Calibration (Split1125 confirmed on iOS 15.8.8)
+#pragma mark - Proven Little16 Native Split Calibration (375x667 @2x iPhone 7/8)
+
+%group CalibrateFixedSplit
+
+%hook _UIStatusBarVisualProvider_FixedSplit
+
++ (double)height {
+    return 20.0;
+}
+
++ (CGSize)notchSize {
+    CGSize size = %orig;
+    return CGSizeMake(MAX(120.0, size.width - 30.0), MAX(12.0, size.height - 10.0));
+}
+
+- (NSDirectionalEdgeInsets)leadingEdgeInsets {
+    NSDirectionalEdgeInsets insets = %orig;
+    insets.top += 5.0;
+    insets.bottom -= 5.0;
+    return insets;
+}
+
+- (NSDirectionalEdgeInsets)trailingEdgeInsets {
+    NSDirectionalEdgeInsets insets = %orig;
+    insets.top += 5.0;
+    insets.bottom -= 5.0;
+    return insets;
+}
+
+%end
+
+%end
+
+%group CalibrateSplit828
+
+%hook _UIStatusBarVisualProvider_Split828
+
++ (double)leadingCenteringOffset {
+    return %orig + 26.0;
+}
+
++ (double)pillCenteringOffset {
+    return %orig - 20.0;
+}
+
+%end
+
+%end
 
 %group CalibrateSplit1125
+
 %hook _UIStatusBarVisualProvider_Split1125
-+ (double)height { return 20.0; }
-+ (CGSize)notchSize { CGSize o = %orig; return CGSizeMake(o.width, 18.0); }
-+ (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
-%end
+
++ (double)height {
+    return 20.0;
+}
+
++ (CGSize)notchSize {
+    CGSize size = %orig;
+    return CGSizeMake(MAX(120.0, size.width - 30.0), MAX(12.0, size.height - 10.0));
+}
+
 %end
 
-%group CalibrateSplit54
-%hook _UIStatusBarVisualProvider_Split54
-+ (double)height { return 20.0; }
-+ (CGSize)notchSize { CGSize o = %orig; return CGSizeMake(o.width, 18.0); }
-+ (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
-%end
-%end
-
-%group CalibrateSplit58
-%hook _UIStatusBarVisualProvider_Split58
-+ (double)height { return 20.0; }
-+ (CGSize)notchSize { CGSize o = %orig; return CGSizeMake(o.width, 18.0); }
-+ (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
-%end
-%end
-
-%group CalibrateSplit61
-%hook _UIStatusBarVisualProvider_Split61
-+ (double)height { return 20.0; }
-+ (CGSize)notchSize { CGSize o = %orig; return CGSizeMake(o.width, 18.0); }
-+ (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
-%end
-%end
-
-%group CalibrateSplit1170
-%hook _UIStatusBarVisualProvider_Split1170
-+ (double)height { return 20.0; }
-+ (CGSize)notchSize { CGSize o = %orig; return CGSizeMake(o.width, 18.0); }
-+ (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
-%end
-%end
-
-%group CalibrateSplit108
-%hook _UIStatusBarVisualProvider_Split108
-+ (double)height { return 20.0; }
-+ (CGSize)notchSize { CGSize o = %orig; return CGSizeMake(o.width, 18.0); }
-+ (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
-%end
 %end
 
 #pragma mark - Battery Percentage Inside Icon
@@ -515,6 +313,14 @@ static void KZSBApplyLayoutFix(_UIStatusBar *sb) {
 
 - (BOOL)_shouldShowBolt {
     return NO;
+}
+
+%end
+
+%hook _UIStatusBarDataBatteryEntry
+
+- (NSString *)detailString {
+    return @"";
 }
 
 %end
@@ -610,9 +416,6 @@ static void KZSBApplyLayoutFix(_UIStatusBar *sb) {
         if (NSClassFromString(@"_UIStatusBar")) {
             %init(StatusBarXCore);
         }
-        if (NSClassFromString(@"UIStatusBar_Modern")) {
-            %init(ModernSBHook);
-        }
         if (NSClassFromString(@"_UIStatusBarVisualProvider_iOS")) {
             %init(HookVPiOS);
         }
@@ -622,13 +425,16 @@ static void KZSBApplyLayoutFix(_UIStatusBar *sb) {
         if (NSClassFromString(@"_UIStatusBarVisualProvider_Split")) {
             %init(HookVPSplit);
         }
-
-        if (NSClassFromString(@"_UIStatusBarVisualProvider_Split1125")) %init(CalibrateSplit1125);
-        if (NSClassFromString(@"_UIStatusBarVisualProvider_Split54")) %init(CalibrateSplit54);
-        if (NSClassFromString(@"_UIStatusBarVisualProvider_Split58")) %init(CalibrateSplit58);
-        if (NSClassFromString(@"_UIStatusBarVisualProvider_Split61")) %init(CalibrateSplit61);
-        if (NSClassFromString(@"_UIStatusBarVisualProvider_Split1170")) %init(CalibrateSplit1170);
-        if (NSClassFromString(@"_UIStatusBarVisualProvider_Split108")) %init(CalibrateSplit108);
+        BOOL hasFixedSplit = (NSClassFromString(@"_UIStatusBarVisualProvider_FixedSplit") != Nil);
+        if (hasFixedSplit) {
+            %init(CalibrateFixedSplit);
+        }
+        if (NSClassFromString(@"_UIStatusBarVisualProvider_Split828")) {
+            %init(CalibrateSplit828);
+        }
+        if (!hasFixedSplit && NSClassFromString(@"_UIStatusBarVisualProvider_Split1125")) {
+            %init(CalibrateSplit1125);
+        }
 
         if (gStatusBarBatteryPercent && NSClassFromString(@"_UIBatteryView") && NSClassFromString(@"_UIStatusBarStringView")) {
             %init(BatteryPercent);
