@@ -221,7 +221,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 - (instancetype)initWithFrame:(CGRect)frame {
     self = [super initWithFrame:frame];
     if (self) {
-        _currentMode = KZIslandModeIdle;
+        _currentMode = (KZIslandMode)-1;
         _accentColor = [UIColor colorWithRed:0.35 green:0.78 blue:1.0 alpha:1.0];
         _currentNoticeColor = [UIColor whiteColor];
         _primaryTextColor = [UIColor whiteColor];
@@ -1405,7 +1405,17 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     };
 
     UIView *target = map[@(mode)];
-    if (self.currentMode == mode && target && !target.hidden && target.alpha >= 0.99) {
+    BOOL othersAllHidden = YES;
+    for (NSNumber *key in map) {
+        if (key.integerValue != mode) {
+            UIView *other = map[key];
+            if (other && (!other.hidden || other.alpha > 0.01)) {
+                othersAllHidden = NO;
+                break;
+            }
+        }
+    }
+    if (self.currentMode == mode && target && !target.hidden && target.alpha >= 0.99 && othersAllHidden) {
         [self updateCornerRadiusForCurrentMode];
         return;
     }

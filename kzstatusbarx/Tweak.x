@@ -2,6 +2,7 @@
 #import <Foundation/Foundation.h>
 #import <CoreFoundation/CoreFoundation.h>
 #import <objc/runtime.h>
+#import <objc/message.h>
 #import <dlfcn.h>
 
 static NSString *const kKZPrefsDomain = @"com.kz.kzisland";
@@ -39,11 +40,11 @@ static Class KZSBTargetSplitClass(void) {
     static Class cached = Nil;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        // Prefer Split54 (Little12's exact 375pt iPhone 12 mini provider), then Split58 (HalFiPad).
+        // Confirmed on iPhone 7 iOS 15.8.8: _UIStatusBarVisualProvider_Split1125 is the real class!
         NSArray<NSString *> *candidates = @[
+            @"_UIStatusBarVisualProvider_Split1125",
             @"_UIStatusBarVisualProvider_Split54",
             @"_UIStatusBarVisualProvider_Split58",
-            @"_UIStatusBarVisualProvider_Split1125",
             @"_UIStatusBarVisualProvider_Split61",
             @"_UIStatusBarVisualProvider_Split1170",
             @"_UIStatusBarVisualProvider_Split108"
@@ -103,83 +104,124 @@ static CGFloat KZSBScreenWidth(void) {
     return (w >= 300.0 && w <= 500.0) ? w : 375.0;
 }
 
-static BOOL KZSBIsLeafContentView(UIView *v) {
-    if (!v) return NO;
-    if ([v isKindOfClass:[UILabel class]] || [v isKindOfClass:[UIImageView class]]) return YES;
-    NSString *cls = NSStringFromClass([v class]);
-    if ([cls containsString:@"StringView"] ||
-        [cls containsString:@"BatteryView"] ||
-        [cls containsString:@"SignalView"] ||
-        [cls containsString:@"Wifi"] ||
-        [cls containsString:@"ImageView"] ||
-        [cls containsString:@"Glyph"] ||
-        [cls containsString:@"Icon"]) {
-        return YES;
+static NSArray<UIView *> *KZSBDisplayItemViewsForRegion(id region) {
+    if (!region) return @[];
+    NSMutableArray<UIView *> *out = [NSMutableArray array];
+    id items = nil;
+    NSArray<NSString *> *selectors = @[@"currentEnabledDisplayItems", @"enabledDisplayItems", @"displayItems"];
+    for (NSString *selName in selectors) {
+        SEL sel = NSSelectorFromString(selName);
+        if ([region respondsToSelector:sel]) {
+            @try {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+                items = [region performSelector:sel];
+#pragma clang diagnostic pop
+            } @catch (__unused NSException *e) {
+                items = nil;
+            }
+            if ([items respondsToSelector:@selector(count)] && [(NSArray *)items count] > 0) {
+                break;
+            }
+        }
     }
-    return (v.subviews.count == 0);
+    if (items && [items conformsToProtocol:@protocol(NSFastEnumeration)]) {
+        for (id item in (id<NSFastEnumeration>)items) {
+            UIView *v = nil;
+            @try {
+                if ([item respondsToSelector:@selector(view)]) {
+                    v = [item performSelector:@selector(view)];
+                } else {
+                    v = [item valueForKey:@"view"];
+                }
+            } @catch (__unused NSException *e) {}
+            if ([v isKindOfClass:[UIView class]] && v.superview && !v.hidden && v.alpha > 0.05) {
+                if (![out containsObject:v]) {
+                    [out addObject:v];
+                }
+            }
+        }
+    }
+    return out;
 }
 
-static CGRect KZSBLeafVisibleBoundsInView(UIView *root, UIView *targetView, int depth) {
-    if (!root || !targetView || depth > 8) return CGRectNull;
-    CGRect result = CGRectNull;
-    for (UIView *sub in root.subviews) {
+static void KZSBCollectForegroundFallback(UIView *container, UIView *coordView, CGFloat midX,
+                                          NSMutableArray<UIView *> *leadOut,
+                                          NSMutableArray<UIView *> *trailOut,
+                                          int depth) {
+    if (!container || depth > 4) return;
+    for (UIView *sub in container.subviews) {
         if (sub.hidden || sub.alpha < 0.05) continue;
-        CGRect f = [root convertRect:sub.bounds toView:targetView];
+        // Skip pill/background shapes
+        NSString *cls = NSStringFromClass([sub class]);
+        if ([cls containsString:@"Pill"] && depth == 0) continue;
+
+        CGRect f = [sub convertRect:sub.bounds toView:coordView];
         if (CGRectGetWidth(f) < 1.0 || CGRectGetHeight(f) < 1.0) continue;
 
-        CGRect subRect = CGRectNull;
-        if (KZSBIsLeafContentView(sub) || sub.subviews.count == 0) {
-            // Skip suspicious full-width empty container views
-            if (CGRectGetWidth(f) < 180.0) {
-                subRect = f;
-            }
-        } else {
-            subRect = KZSBLeafVisibleBoundsInView(sub, targetView, depth + 1);
-            if (CGRectIsNull(subRect) && CGRectGetWidth(f) < 140.0) {
-                subRect = f;
-            }
+        // If subview is a wide wrapper covering the whole bar, descend into it
+        if (CGRectGetWidth(f) > 160.0 && sub.subviews.count > 0) {
+            KZSBCollectForegroundFallback(sub, coordView, midX, leadOut, trailOut, depth + 1);
+            continue;
         }
-        if (!CGRectIsNull(subRect)) {
-            result = CGRectIsNull(result) ? subRect : CGRectUnion(result, subRect);
+        // Treat compact icon/text view or sub-group as a single atomic unit
+        if (CGRectGetMidX(f) < midX) {
+            if (![leadOut containsObject:sub]) [leadOut addObject:sub];
+        } else {
+            if (![trailOut containsObject:sub]) [trailOut addObject:sub];
         }
     }
-    return result;
 }
 
-static UIView *KZSBRegionView(id region) {
-    if (!region) return nil;
-    UIView *cv = nil;
-    @try { cv = [region valueForKey:@"contentView"]; } @catch (__unused NSException *e) {}
-    if ([cv isKindOfClass:[UIView class]]) return cv;
-    @try { cv = [region valueForKey:@"containerView"]; } @catch (__unused NSException *e) {}
-    if ([cv isKindOfClass:[UIView class]]) return cv;
-    return nil;
+static NSArray<UIView *> *KZSBRemoveNestedViews(NSArray<UIView *> *views) {
+    NSMutableArray<UIView *> *top = [NSMutableArray array];
+    for (UIView *candidate in views) {
+        BOOL nested = NO;
+        for (UIView *other in views) {
+            if (other != candidate && [candidate isDescendantOfView:other]) {
+                nested = YES;
+                break;
+            }
+        }
+        if (!nested) [top addObject:candidate];
+    }
+    return top;
 }
 
-static CGRect KZSBClampRegion(id region, UIView *coordView, CGFloat refW, BOOL isLeading, CGFloat edgeMargin) {
-    UIView *cv = KZSBRegionView(region);
-    if (!cv || !coordView || refW < 280.0 || cv.hidden || cv.alpha < 0.05) return CGRectNull;
+static CGRect KZSBMeasureAndReset(NSArray<UIView *> *views, UIView *coordView) {
+    CGRect u = CGRectNull;
+    for (UIView *v in views) {
+        if (!CGAffineTransformIsIdentity(v.transform)) {
+            v.transform = CGAffineTransformIdentity;
+        }
+        CGRect f = [v convertRect:v.bounds toView:coordView];
+        if (CGRectGetWidth(f) < 1.0 || CGRectGetHeight(f) < 1.0) continue;
+        u = CGRectIsNull(u) ? f : CGRectUnion(u, f);
+    }
+    return u;
+}
 
-    cv.transform = CGAffineTransformIdentity;
-    CGRect vis = KZSBLeafVisibleBoundsInView(cv, coordView, 0);
-    if (CGRectIsNull(vis) || CGRectGetWidth(vis) < 2.0) return vis;
-
+static CGFloat KZSBApplyShift(NSArray<UIView *> *views, CGRect vis, CGFloat refW, BOOL isLeading, CGFloat edgeMargin) {
+    if (views.count == 0 || CGRectIsNull(vis) || CGRectGetWidth(vis) < 2.0) return 0.0;
     CGFloat dx = 0.0;
     if (isLeading) {
-        if (CGRectGetMinX(vis) < edgeMargin || (CGRectGetMinX(vis) > 64.0 && CGRectGetMaxX(vis) < refW * 0.42)) {
+        if (CGRectGetMinX(vis) < edgeMargin || (CGRectGetMinX(vis) > 58.0 && CGRectGetMaxX(vis) < refW * 0.42)) {
             dx = edgeMargin - CGRectGetMinX(vis);
         }
     } else {
         CGFloat targetMaxX = refW - edgeMargin;
-        if (CGRectGetMaxX(vis) > targetMaxX || (CGRectGetMaxX(vis) < refW - 64.0 && CGRectGetMinX(vis) > refW * 0.58)) {
+        if (CGRectGetMaxX(vis) > targetMaxX || (CGRectGetMaxX(vis) < refW - 58.0 && CGRectGetMinX(vis) > refW * 0.58)) {
             dx = targetMaxX - CGRectGetMaxX(vis);
         }
     }
-
     if (fabs(dx) > 0.5 && fabs(dx) < 260.0) {
-        cv.transform = CGAffineTransformMakeTranslation(dx, 0.0);
+        CGAffineTransform tx = CGAffineTransformMakeTranslation(dx, 0.0);
+        for (UIView *v in views) {
+            v.transform = tx;
+        }
+        return dx;
     }
-    return vis;
+    return 0.0;
 }
 
 static NSString *KZSBFmtRect(CGRect r) {
@@ -188,41 +230,36 @@ static NSString *KZSBFmtRect(CGRect r) {
             r.origin.x, r.origin.y, r.size.width, r.size.height];
 }
 
-static void KZSBWriteDiagIfSpringBoard(_UIStatusBar *sb, UIView *coordView, CGRect leadVis, CGRect trailVis, NSDictionary *regions) {
+static void KZSBWriteDiagIfSpringBoard(_UIStatusBar *sb, UIView *fg,
+                                       NSInteger leadCount, NSInteger trailCount,
+                                       BOOL usedFallback,
+                                       CGRect leadVis, CGRect trailVis,
+                                       CGFloat dxL, CGFloat dxR) {
     NSString *bundleID = [NSBundle mainBundle].bundleIdentifier ?: @"";
     if (![bundleID isEqualToString:@"com.apple.springboard"]) return;
     NSTimeInterval now = CACurrentMediaTime();
-    if (now - gLastDiagWriteTime < 2.0) return;
+    if (now - gLastDiagWriteTime < 1.5) return;
     gLastDiagWriteTime = now;
 
     @try {
         id vp = [sb respondsToSelector:@selector(visualProvider)] ? [sb visualProvider] : nil;
-        UIView *fg = [sb respondsToSelector:@selector(foregroundView)] ? [sb foregroundView] : nil;
         NSString *vpName = vp ? NSStringFromClass([vp class]) : @"nil";
-        NSString *keys = [regions isKindOfClass:[NSDictionary class]] ? [[regions allKeys] componentsJoinedByString:@","] : @"nil";
-        CGAffineTransform st = sb.transform;
-        CGAffineTransform ft = fg ? fg.transform : CGAffineTransformIdentity;
-        CGRect supF = sb.superview ? sb.superview.frame : CGRectNull;
-        CGAffineTransform supt = sb.superview ? sb.superview.transform : CGAffineTransformIdentity;
-        CGRect winB = sb.window ? sb.window.bounds : CGRectNull;
-        UIView *lcv = KZSBRegionView(regions[@"leading"]);
-        UIView *tcv = KZSBRegionView(regions[@"trailing"]);
-        CGRect lcf = (lcv && coordView) ? [lcv convertRect:lcv.bounds toView:coordView] : CGRectNull;
-        CGRect tcf = (tcv && coordView) ? [tcv convertRect:tcv.bounds toView:coordView] : CGRectNull;
-
+        NSString *nsStr = @"?";
+        if (vp) {
+            Class vpCls = [vp class];
+            SEL nsSel = @selector(notchSize);
+            if ([vpCls respondsToSelector:nsSel]) {
+                CGSize (*fn)(id, SEL) = (CGSize (*)(id, SEL))objc_msgSend;
+                CGSize ns = fn(vpCls, nsSel);
+                nsStr = [NSString stringWithFormat:@"%.0fx%.0f", ns.width, ns.height];
+            }
+        }
         NSString *info = [NSString stringWithFormat:
-            @"vp=%@\nwin=%@\nsup=%@ t=(%.2f,%.2f)\nsb=%@ t=(%.2f,%.2f)\nfg=%@ t=(%.2f,%.2f)\nkeys=%@\nlcv=%@ lvis=%@\ntcv=%@ tvis=%@\ncoord=%@ screen=%.0fx%.0f@%.0f",
-            vpName, KZSBFmtRect(winB),
-            KZSBFmtRect(supF), supt.a, supt.d,
-            KZSBFmtRect(sb.frame), st.a, st.d,
-            fg ? KZSBFmtRect(fg.frame) : @"nil", ft.a, ft.d,
-            keys,
-            KZSBFmtRect(lcf), KZSBFmtRect(leadVis),
-            KZSBFmtRect(tcf), KZSBFmtRect(trailVis),
-            coordView ? NSStringFromClass([coordView class]) : @"nil",
-            [UIScreen mainScreen].bounds.size.width,
-            [UIScreen mainScreen].bounds.size.height,
-            [UIScreen mainScreen].nativeScale];
+            @"vp=%@ ns=%@\nsb=%@ fgSubs=%lu fb=%d\nlCnt=%ld lvis=%@ dxL=%.1f\ntCnt=%ld tvis=%@ dxR=%.1f",
+            vpName, nsStr,
+            KZSBFmtRect(sb.frame), (unsigned long)fg.subviews.count, usedFallback ? 1 : 0,
+            (long)leadCount, KZSBFmtRect(leadVis), dxL,
+            (long)trailCount, KZSBFmtRect(trailVis), dxR];
 
         CFPreferencesSetAppValue((__bridge CFStringRef)kKZDiagKey,
                                  (__bridge CFPropertyListRef)info,
@@ -248,36 +285,48 @@ static void KZSBApplyLayoutFix(_UIStatusBar *sb) {
         }
 
         CGFloat screenW = KZSBScreenWidth();
-        // Skip wide landscape bars
         if (barW > screenW + 240.0) return;
 
-        UIView *fg = [sb respondsToSelector:@selector(foregroundView)] ? [sb foregroundView] : nil;
-        if (fg && !CGAffineTransformIsIdentity(fg.transform)) {
+        UIView *fg = [sb respondsToSelector:@selector(foregroundView)] ? [sb foregroundView] : sb;
+        if (!fg) fg = sb;
+        if (fg != sb && !CGAffineTransformIsIdentity(fg.transform)) {
             fg.transform = CGAffineTransformIdentity;
             if (barW <= screenW + 2.0) {
                 fg.frame = sb.bounds;
             }
         }
 
-        UIView *coordView = sb;
         CGFloat refW = MIN(barW, screenW);
-        if (sb.window) {
-            CGFloat winW = CGRectGetWidth(sb.window.bounds);
-            if (winW >= 300.0 && winW <= 500.0 && (barW > winW + 1.0 || fabs(CGRectGetMinX(sb.frame)) > 1.0)) {
-                coordView = sb.window;
-                refW = winW;
-            }
-        }
-
+        CGFloat midX = refW * 0.5;
         NSDictionary *regions = [sb respondsToSelector:@selector(regions)] ? [sb regions] : nil;
-        CGRect leadVis = CGRectNull;
-        CGRect trailVis = CGRectNull;
-        if ([regions isKindOfClass:[NSDictionary class]]) {
-            leadVis = KZSBClampRegion(regions[@"leading"], coordView, refW, YES, 16.0);
-            trailVis = KZSBClampRegion(regions[@"trailing"], coordView, refW, NO, 16.0);
+
+        NSArray<UIView *> *leadRaw = [regions isKindOfClass:[NSDictionary class]]
+                                     ? KZSBDisplayItemViewsForRegion(regions[@"leading"]) : @[];
+        NSArray<UIView *> *trailRaw = [regions isKindOfClass:[NSDictionary class]]
+                                      ? KZSBDisplayItemViewsForRegion(regions[@"trailing"]) : @[];
+
+        BOOL usedFallback = NO;
+        if (leadRaw.count == 0 && trailRaw.count == 0) {
+            usedFallback = YES;
+            NSMutableArray<UIView *> *lfb = [NSMutableArray array];
+            NSMutableArray<UIView *> *tfb = [NSMutableArray array];
+            KZSBCollectForegroundFallback(fg, sb, midX, lfb, tfb, 0);
+            leadRaw = lfb;
+            trailRaw = tfb;
         }
 
-        KZSBWriteDiagIfSpringBoard(sb, coordView, leadVis, trailVis, regions);
+        NSArray<UIView *> *leadViews = KZSBRemoveNestedViews(leadRaw);
+        NSArray<UIView *> *trailViews = KZSBRemoveNestedViews(trailRaw);
+
+        // Reset transforms before measuring so repeated layout passes never accumulate drift
+        CGRect leadVis = KZSBMeasureAndReset(leadViews, sb);
+        CGRect trailVis = KZSBMeasureAndReset(trailViews, sb);
+
+        CGFloat dxL = KZSBApplyShift(leadViews, leadVis, refW, YES, 18.0);
+        CGFloat dxR = KZSBApplyShift(trailViews, trailVis, refW, NO, 18.0);
+
+        // Ensure edge regions aren't clipped by parent bounds during transition
+        KZSBWriteDiagIfSpringBoard(sb, fg, leadViews.count, trailViews.count, usedFallback, leadVis, trailVis, dxL, dxR);
     } @catch (__unused NSException *e) {}
 }
 
@@ -324,7 +373,6 @@ static void KZSBApplyLayoutFix(_UIStatusBar *sb) {
 - (void)layoutSubviews {
     %orig;
     KZSBApplyLayoutFix(self);
-    // Run one more pass on the next runloop turn after Auto Layout settles subview frames
     __weak _UIStatusBar *weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
         __strong _UIStatusBar *s = weakSelf;
@@ -405,7 +453,15 @@ static void KZSBApplyLayoutFix(_UIStatusBar *sb) {
 
 %end
 
-#pragma mark - Proven Little12 / HalFiPad Height Calibration (do NOT alter referenceScale/nativeDisplayWidth)
+#pragma mark - Proven Height Calibration (Split1125 confirmed on iOS 15.8.8)
+
+%group CalibrateSplit1125
+%hook _UIStatusBarVisualProvider_Split1125
++ (double)height { return 20.0; }
++ (CGSize)notchSize { CGSize o = %orig; return CGSizeMake(o.width, 18.0); }
++ (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
+%end
+%end
 
 %group CalibrateSplit54
 %hook _UIStatusBarVisualProvider_Split54
@@ -417,14 +473,6 @@ static void KZSBApplyLayoutFix(_UIStatusBar *sb) {
 
 %group CalibrateSplit58
 %hook _UIStatusBarVisualProvider_Split58
-+ (double)height { return 20.0; }
-+ (CGSize)notchSize { CGSize o = %orig; return CGSizeMake(o.width, 18.0); }
-+ (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
-%end
-%end
-
-%group CalibrateSplit1125
-%hook _UIStatusBarVisualProvider_Split1125
 + (double)height { return 20.0; }
 + (CGSize)notchSize { CGSize o = %orig; return CGSizeMake(o.width, 18.0); }
 + (CGSize)pillSize { return CGSizeMake(48.0, 18.0); }
@@ -575,9 +623,9 @@ static void KZSBApplyLayoutFix(_UIStatusBar *sb) {
             %init(HookVPSplit);
         }
 
+        if (NSClassFromString(@"_UIStatusBarVisualProvider_Split1125")) %init(CalibrateSplit1125);
         if (NSClassFromString(@"_UIStatusBarVisualProvider_Split54")) %init(CalibrateSplit54);
         if (NSClassFromString(@"_UIStatusBarVisualProvider_Split58")) %init(CalibrateSplit58);
-        if (NSClassFromString(@"_UIStatusBarVisualProvider_Split1125")) %init(CalibrateSplit1125);
         if (NSClassFromString(@"_UIStatusBarVisualProvider_Split61")) %init(CalibrateSplit61);
         if (NSClassFromString(@"_UIStatusBarVisualProvider_Split1170")) %init(CalibrateSplit1170);
         if (NSClassFromString(@"_UIStatusBarVisualProvider_Split108")) %init(CalibrateSplit108);

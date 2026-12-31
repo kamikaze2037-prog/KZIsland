@@ -8,9 +8,9 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>KZIsland v1.7.4 • Fix SafeMode CC, Pill Respring &amp; StatusBar X</string>
+			<string>KZIsland v1.7.5 • Fix Split1125 &amp; Respring Pill</string>
 			<key>footerText</key>
-			<string>Gỡ hook CCGapFix gây SafeMode khi vuốt Control Center, chặn triệt để thông báo âm lượng/chuông chạy trước khi khởi tạo cửa sổ gây giãn pill khi respring, chuyển sang Split54 (Little12) kèm kẹp biên đệ quy và nút xem thông số StatusBar X.</string>
+			<string>Sửa lỗi chồng 12 giao diện trong pill sau respring (_currentMode init) và sửa kẹp biên trực tiếp trên displayItems/foregroundView cho _UIStatusBarVisualProvider_Split1125 (iOS 15.8.8).</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -93,7 +93,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>KZIsland v1.7.4 — Pure OLED Black • 6 Notch Shapes • StatusBar X Split54 • bởi KZ.</string>
+			<string>KZIsland v1.7.5 — Pure OLED Black • 6 Notch Shapes • StatusBar X Split1125 • bởi KZ.</string>
 		</dict>
 	</array>
 	<key>title</key>
