@@ -55,10 +55,30 @@
 @interface SBElasticVolumeViewController : UIViewController
 @end
 
+@interface SBVolumeHUDCoordinator : NSObject
+- (void)_presentVolumeHUDWithVolume:(float)arg1 forCategory:(id)arg2;
+- (void)presentVolumeHUDWithVolume:(float)arg1 forCategory:(id)arg2;
+@end
+
 @interface SBVolumeControl : NSObject
++ (instancetype)sharedInstance;
+- (float)volumeStepUp;
+- (float)volumeStepDown;
+- (void)increaseVolume;
+- (void)decreaseVolume;
+- (float)_calcButtonRepeatDelay;
+- (float)getActiveCategoryVolume;
+- (void)setActiveCategoryVolume:(float)arg1;
 - (void)_presentVolumeHUDWithVolume:(float)arg1 mode:(int)arg2;
 - (void)_presentVolumeHUDWithVolume:(float)arg1 forCategory:(id)arg2;
 - (void)presentVolumeHUDWithVolume:(float)arg1 forCategory:(id)arg2;
+@end
+
+@interface AVSystemController : NSObject
++ (instancetype)sharedAVSystemController;
+- (BOOL)setAttribute:(id)attribute forKey:(NSString *)key error:(NSError **)error;
+- (BOOL)getVolume:(float *)volume forCategory:(NSString *)category;
+- (BOOL)setVolumeTo:(float)volume forCategory:(NSString *)category;
 @end
 
 @interface SBLockScreenManager : NSObject

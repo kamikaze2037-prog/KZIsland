@@ -1,6 +1,7 @@
 #import "KZIslandPillView.h"
 #import "KZIslandPrefs.h"
 #import "KZIslandAudioVisualizer.h"
+#import "KZIslandFlashlightView.h"
 
 static UIColor *KZDominantColorFromImage(UIImage *image) {
     if (!image || !image.CGImage) {
@@ -11,23 +12,16 @@ static UIColor *KZDominantColorFromImage(UIImage *image) {
     CGContextRef ctx = CGBitmapContextCreate(pixel, 1, 1, 8, 4, colorSpace,
                                              kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
     CGColorSpaceRelease(colorSpace);
-    if (!ctx) {
-        return [UIColor colorWithRed:0.35 green:0.78 blue:1.0 alpha:1.0];
-    }
+    if (!ctx) return [UIColor colorWithRed:0.35 green:0.78 blue:1.0 alpha:1.0];
     CGContextSetInterpolationQuality(ctx, kCGInterpolationMedium);
     CGContextDrawImage(ctx, CGRectMake(0, 0, 1, 1), image.CGImage);
     CGContextRelease(ctx);
 
-    CGFloat r = pixel[0] / 255.0;
-    CGFloat g = pixel[1] / 255.0;
-    CGFloat b = pixel[2] / 255.0;
-
-    // Ensure color stays vibrant enough on pure black pill
+    UIColor *raw = [UIColor colorWithRed:pixel[0]/255.0 green:pixel[1]/255.0 blue:pixel[2]/255.0 alpha:1.0];
     CGFloat h = 0, s = 0, v = 0, a = 1;
-    UIColor *raw = [UIColor colorWithRed:r green:g blue:b alpha:1.0];
     if ([raw getHue:&h saturation:&s brightness:&v alpha:&a]) {
-        if (s < 0.25) s = 0.25;
-        if (v < 0.72) v = 0.85;
+        if (s < 0.30) s = 0.30;
+        if (v < 0.78) v = 0.88;
         return [UIColor colorWithHue:h saturation:s brightness:v alpha:1.0];
     }
     return [UIColor whiteColor];
@@ -36,23 +30,25 @@ static UIColor *KZDominantColorFromImage(UIImage *image) {
 static NSString *KZFormatDuration(NSTimeInterval seconds) {
     if (!isfinite(seconds) || seconds < 0) seconds = 0;
     NSInteger total = (NSInteger)floor(seconds);
-    NSInteger mins = total / 60;
-    NSInteger secs = total % 60;
-    return [NSString stringWithFormat:@"%ld:%02ld", (long)mins, (long)secs];
+    return [NSString stringWithFormat:@"%ld:%02ld", (long)(total / 60), (long)(total % 60)];
 }
 
-@interface KZIslandPillView ()
+@interface KZIslandPillView () <KZIslandFlashlightViewDelegate>
 
 @property (nonatomic, assign) KZIslandMode currentMode;
 
 @property (nonatomic, strong) UIVisualEffectView *blurView;
 @property (nonatomic, strong) UIView *solidBackgroundView;
+@property (nonatomic, strong) CAGradientLayer *liquidSheenLayer;
+@property (nonatomic, strong) CAShapeLayer *specularRimLayer;
 @property (nonatomic, strong) UIView *contentContainer;
 
 // Idle
 @property (nonatomic, strong) UIView *idleView;
 @property (nonatomic, strong) UILabel *idleClockLabel;
+@property (nonatomic, strong) UILabel *idleBatteryLabel;
 @property (nonatomic, strong) UIView *cameraDotView;
+@property (nonatomic, strong) UIView *sensorDotView;
 @property (nonatomic, strong) UIView *statusDotView;
 
 // Compact music
@@ -65,6 +61,7 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 @property (nonatomic, strong) UIImageView *expandedArtworkView;
 @property (nonatomic, strong) UILabel *expandedTitleLabel;
 @property (nonatomic, strong) UILabel *expandedArtistLabel;
+@property (nonatomic, strong) UILabel *routeBadgeLabel;
 @property (nonatomic, strong) KZIslandAudioVisualizer *expandedVisualizer;
 @property (nonatomic, strong) UISlider *progressSlider;
 @property (nonatomic, strong) UILabel *elapsedLabel;
@@ -79,13 +76,19 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 @property (nonatomic, strong) UILabel *noticeTitleLabel;
 @property (nonatomic, strong) UILabel *noticeSubtitleLabel;
 
-// Volume HUD pill
+// Volume HUD pill (interactive drag!)
 @property (nonatomic, strong) UIView *volumeView;
 @property (nonatomic, strong) UIImageView *volumeIconView;
 @property (nonatomic, strong) UIProgressView *volumeProgressView;
 @property (nonatomic, strong) UILabel *volumePercentLabel;
 
-// Notification Peek pill
+// Brightness HUD pill (interactive drag!)
+@property (nonatomic, strong) UIView *brightnessView;
+@property (nonatomic, strong) UIImageView *brightnessIconView;
+@property (nonatomic, strong) UIProgressView *brightnessProgressView;
+@property (nonatomic, strong) UILabel *brightnessPercentLabel;
+
+// Notification Peek
 @property (nonatomic, strong) UIView *notificationView;
 @property (nonatomic, strong) UIImageView *notifIconView;
 @property (nonatomic, strong) UILabel *notifTitleLabel;
@@ -97,12 +100,33 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 @property (nonatomic, strong) UILabel *callNameLabel;
 @property (nonatomic, strong) UILabel *callTimerLabel;
 
+// iOS 26 Flashlight Beam Card
+@property (nonatomic, strong) KZIslandFlashlightView *flashlightView;
+
+// Timer Compact & Expanded
+@property (nonatomic, strong) UIView *timerCompactView;
+@property (nonatomic, strong) UIImageView *timerCompactIcon;
+@property (nonatomic, strong) UILabel *timerCompactLabel;
+
+@property (nonatomic, strong) UIView *timerExpandedView;
+@property (nonatomic, strong) UILabel *timerTitleLabel;
+@property (nonatomic, strong) UILabel *timerBigLabel;
+@property (nonatomic, strong) UIProgressView *timerProgressBar;
+@property (nonatomic, strong) UIButton *timerPauseButton;
+@property (nonatomic, strong) UIButton *timerCancelButton;
+@property (nonatomic, strong) UIStackView *timerPresetStack;
+
+// Quick Actions Deck
+@property (nonatomic, strong) UIView *quickActionsView;
+@property (nonatomic, strong) NSArray<UIButton *> *quickButtons;
+
 @property (nonatomic, strong) UIColor *accentColor;
+@property (nonatomic, strong) UIColor *currentNoticeColor;
+@property (nonatomic, strong) UIColor *primaryTextColor;
+@property (nonatomic, strong) UIColor *secondaryTextColor;
 @property (nonatomic, assign) BOOL isPlaying;
 @property (nonatomic, assign) BOOL isScrubbing;
 @property (nonatomic, assign) NSTimeInterval currentDuration;
-@property (nonatomic, assign) BOOL flashlightOn;
-@property (nonatomic, assign) BOOL screenRecording;
 
 @end
 
@@ -113,6 +137,9 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     if (self) {
         _currentMode = KZIslandModeIdle;
         _accentColor = [UIColor colorWithRed:0.35 green:0.78 blue:1.0 alpha:1.0];
+        _currentNoticeColor = [UIColor whiteColor];
+        _primaryTextColor = [UIColor whiteColor];
+        _secondaryTextColor = [UIColor colorWithWhite:0.75 alpha:1.0];
 
         self.clipsToBounds = YES;
         self.layer.cornerCurve = kCACornerCurveContinuous;
@@ -124,8 +151,12 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
         [self setupExpandedMusicView];
         [self setupNoticeView];
         [self setupVolumeView];
+        [self setupBrightnessView];
         [self setupNotificationView];
         [self setupCallView];
+        [self setupFlashlightView];
+        [self setupTimerViews];
+        [self setupQuickActionsView];
 
         [self applyPreferencesAnimated:NO];
         [self transitionToMode:KZIslandModeIdle animated:NO];
@@ -144,6 +175,23 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.solidBackgroundView.userInteractionEnabled = NO;
     [self addSubview:self.solidBackgroundView];
 
+    // Subtle Liquid Glass specular sheen at top edge
+    self.liquidSheenLayer = [CAGradientLayer layer];
+    self.liquidSheenLayer.startPoint = CGPointMake(0.5, 0.0);
+    self.liquidSheenLayer.endPoint = CGPointMake(0.5, 1.0);
+    self.liquidSheenLayer.colors = @[
+        (id)[UIColor colorWithWhite:1.0 alpha:0.22].CGColor,
+        (id)[UIColor colorWithWhite:1.0 alpha:0.04].CGColor,
+        (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor
+    ];
+    self.liquidSheenLayer.locations = @[@0.0, @0.32, @1.0];
+    [self.layer addSublayer:self.liquidSheenLayer];
+
+    self.specularRimLayer = [CAShapeLayer layer];
+    self.specularRimLayer.fillColor = [UIColor clearColor].CGColor;
+    self.specularRimLayer.lineWidth = 1.0;
+    [self.layer addSublayer:self.specularRimLayer];
+
     self.contentContainer = [[UIView alloc] init];
     self.contentContainer.backgroundColor = [UIColor clearColor];
     [self addSubview:self.contentContainer];
@@ -154,17 +202,31 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     [self.contentContainer addSubview:self.idleView];
 
     self.idleClockLabel = [[UILabel alloc] init];
-    self.idleClockLabel.font = [UIFont monospacedDigitSystemFontOfSize:13 weight:UIFontWeightSemibold];
+    self.idleClockLabel.font = [UIFont monospacedDigitSystemFontOfSize:11.5 weight:UIFontWeightSemibold];
     self.idleClockLabel.textColor = [UIColor whiteColor];
     self.idleClockLabel.textAlignment = NSTextAlignmentCenter;
     self.idleClockLabel.text = @"00:00";
     [self.idleView addSubview:self.idleClockLabel];
 
+    self.idleBatteryLabel = [[UILabel alloc] init];
+    self.idleBatteryLabel.font = [UIFont monospacedDigitSystemFontOfSize:10.5 weight:UIFontWeightSemibold];
+    self.idleBatteryLabel.textColor = [UIColor systemGreenColor];
+    self.idleBatteryLabel.textAlignment = NSTextAlignmentRight;
+    self.idleBatteryLabel.hidden = YES;
+    [self.idleView addSubview:self.idleBatteryLabel];
+
     self.cameraDotView = [[UIView alloc] init];
-    self.cameraDotView.backgroundColor = [UIColor colorWithWhite:0.14 alpha:1.0];
-    self.cameraDotView.layer.borderColor = [UIColor colorWithWhite:0.28 alpha:0.65].CGColor;
-    self.cameraDotView.layer.borderWidth = 0.8;
+    self.cameraDotView.backgroundColor = [UIColor colorWithWhite:0.15 alpha:1.0];
+    self.cameraDotView.layer.borderColor = [UIColor colorWithWhite:0.35 alpha:0.65].CGColor;
+    self.cameraDotView.layer.borderWidth = 0.7;
     [self.idleView addSubview:self.cameraDotView];
+
+    self.sensorDotView = [[UIView alloc] init];
+    self.sensorDotView.backgroundColor = [UIColor colorWithWhite:0.11 alpha:1.0];
+    self.sensorDotView.layer.borderColor = [UIColor colorWithWhite:0.24 alpha:0.5].CGColor;
+    self.sensorDotView.layer.borderWidth = 0.5;
+    self.sensorDotView.hidden = YES;
+    [self.idleView addSubview:self.sensorDotView];
 
     self.statusDotView = [[UIView alloc] init];
     self.statusDotView.hidden = YES;
@@ -178,14 +240,14 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.compactArtworkView = [[UIImageView alloc] init];
     self.compactArtworkView.contentMode = UIViewContentModeScaleAspectFill;
     self.compactArtworkView.clipsToBounds = YES;
-    self.compactArtworkView.layer.cornerRadius = 5.0;
+    self.compactArtworkView.layer.cornerRadius = 4.5;
     self.compactArtworkView.layer.cornerCurve = kCACornerCurveContinuous;
     self.compactArtworkView.backgroundColor = [UIColor colorWithWhite:0.18 alpha:1.0];
     self.compactArtworkView.image = [UIImage systemImageNamed:@"music.note"];
     self.compactArtworkView.tintColor = [UIColor colorWithWhite:0.85 alpha:1.0];
     [self.compactMusicView addSubview:self.compactArtworkView];
 
-    self.compactVisualizer = [[KZIslandAudioVisualizer alloc] initWithFrame:CGRectMake(0, 0, 22, 16)];
+    self.compactVisualizer = [[KZIslandAudioVisualizer alloc] initWithFrame:CGRectMake(0, 0, 20, 14)];
     [self.compactMusicView addSubview:self.compactVisualizer];
 }
 
@@ -202,34 +264,38 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.expandedArtworkView.userInteractionEnabled = YES;
     self.expandedArtworkView.image = [UIImage systemImageNamed:@"music.note"];
     self.expandedArtworkView.tintColor = [UIColor colorWithWhite:0.85 alpha:1.0];
-    UITapGestureRecognizer *artTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleArtworkTap)];
-    [self.expandedArtworkView addGestureRecognizer:artTap];
+    [self.expandedArtworkView addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleArtworkTap)]];
     [self.expandedMusicView addSubview:self.expandedArtworkView];
 
     self.expandedTitleLabel = [[UILabel alloc] init];
-    self.expandedTitleLabel.font = [UIFont systemFontOfSize:14.5 weight:UIFontWeightSemibold];
+    self.expandedTitleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
     self.expandedTitleLabel.textColor = [UIColor whiteColor];
     self.expandedTitleLabel.text = @"KZIsland";
     [self.expandedMusicView addSubview:self.expandedTitleLabel];
 
     self.expandedArtistLabel = [[UILabel alloc] init];
-    self.expandedArtistLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
-    self.expandedArtistLabel.textColor = [UIColor colorWithWhite:0.72 alpha:1.0];
-    self.expandedArtistLabel.text = @"";
+    self.expandedArtistLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightRegular];
+    self.expandedArtistLabel.textColor = [UIColor colorWithWhite:0.74 alpha:1.0];
     [self.expandedMusicView addSubview:self.expandedArtistLabel];
 
-    self.expandedVisualizer = [[KZIslandAudioVisualizer alloc] initWithFrame:CGRectMake(0, 0, 26, 20)];
+    self.routeBadgeLabel = [[UILabel alloc] init];
+    self.routeBadgeLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightSemibold];
+    self.routeBadgeLabel.textColor = [UIColor colorWithWhite:0.72 alpha:0.9];
+    self.routeBadgeLabel.textAlignment = NSTextAlignmentRight;
+    [self.expandedMusicView addSubview:self.routeBadgeLabel];
+
+    self.expandedVisualizer = [[KZIslandAudioVisualizer alloc] initWithFrame:CGRectMake(0, 0, 24, 18)];
     [self.expandedMusicView addSubview:self.expandedVisualizer];
 
     self.elapsedLabel = [[UILabel alloc] init];
-    self.elapsedLabel.font = [UIFont monospacedDigitSystemFontOfSize:10.5 weight:UIFontWeightMedium];
-    self.elapsedLabel.textColor = [UIColor colorWithWhite:0.68 alpha:1.0];
+    self.elapsedLabel.font = [UIFont monospacedDigitSystemFontOfSize:10 weight:UIFontWeightMedium];
+    self.elapsedLabel.textColor = [UIColor colorWithWhite:0.70 alpha:1.0];
     self.elapsedLabel.text = @"0:00";
     [self.expandedMusicView addSubview:self.elapsedLabel];
 
     self.remainingLabel = [[UILabel alloc] init];
-    self.remainingLabel.font = [UIFont monospacedDigitSystemFontOfSize:10.5 weight:UIFontWeightMedium];
-    self.remainingLabel.textColor = [UIColor colorWithWhite:0.68 alpha:1.0];
+    self.remainingLabel.font = [UIFont monospacedDigitSystemFontOfSize:10 weight:UIFontWeightMedium];
+    self.remainingLabel.textColor = [UIColor colorWithWhite:0.70 alpha:1.0];
     self.remainingLabel.textAlignment = NSTextAlignmentRight;
     self.remainingLabel.text = @"-0:00";
     [self.expandedMusicView addSubview:self.remainingLabel];
@@ -237,20 +303,18 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.progressSlider = [[UISlider alloc] init];
     self.progressSlider.minimumValue = 0.0;
     self.progressSlider.maximumValue = 1.0;
-    self.progressSlider.value = 0.0;
     self.progressSlider.minimumTrackTintColor = [UIColor whiteColor];
     self.progressSlider.maximumTrackTintColor = [UIColor colorWithWhite:1.0 alpha:0.22];
     UIImage *thumb = [UIImage systemImageNamed:@"circle.fill"
-                             withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:9]];
+                             withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:8]];
     [self.progressSlider setThumbImage:thumb forState:UIControlStateNormal];
-    self.progressSlider.tintColor = [UIColor whiteColor];
     [self.progressSlider addTarget:self action:@selector(sliderTouchDown) forControlEvents:UIControlEventTouchDown];
     [self.progressSlider addTarget:self action:@selector(sliderTouchUp) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
     [self.expandedMusicView addSubview:self.progressSlider];
 
-    self.prevButton = [self makeControlButton:@"backward.fill" pointSize:19 action:@selector(handlePrevTap)];
-    self.playPauseButton = [self makeControlButton:@"play.fill" pointSize:24 action:@selector(handlePlayPauseTap)];
-    self.nextButton = [self makeControlButton:@"forward.fill" pointSize:19 action:@selector(handleNextTap)];
+    self.prevButton = [self makeControlButton:@"backward.fill" pointSize:18 action:@selector(handlePrevTap)];
+    self.playPauseButton = [self makeControlButton:@"play.fill" pointSize:22 action:@selector(handlePlayPauseTap)];
+    self.nextButton = [self makeControlButton:@"forward.fill" pointSize:18 action:@selector(handleNextTap)];
     [self.expandedMusicView addSubview:self.prevButton];
     [self.expandedMusicView addSubview:self.playPauseButton];
     [self.expandedMusicView addSubview:self.nextButton];
@@ -271,43 +335,68 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 
     self.noticeIconView = [[UIImageView alloc] init];
     self.noticeIconView.contentMode = UIViewContentModeScaleAspectFit;
-    self.noticeIconView.tintColor = [UIColor whiteColor];
     [self.noticeView addSubview:self.noticeIconView];
 
     self.noticeTitleLabel = [[UILabel alloc] init];
-    self.noticeTitleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
-    self.noticeTitleLabel.textColor = [UIColor whiteColor];
+    self.noticeTitleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
     self.noticeTitleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
     [self.noticeView addSubview:self.noticeTitleLabel];
 
     self.noticeSubtitleLabel = [[UILabel alloc] init];
-    self.noticeSubtitleLabel.font = [UIFont monospacedDigitSystemFontOfSize:12.5 weight:UIFontWeightSemibold];
-    self.noticeSubtitleLabel.textColor = [UIColor colorWithWhite:0.85 alpha:1.0];
+    self.noticeSubtitleLabel.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightSemibold];
     self.noticeSubtitleLabel.textAlignment = NSTextAlignmentRight;
     [self.noticeView addSubview:self.noticeSubtitleLabel];
 }
 
 - (void)setupVolumeView {
     self.volumeView = [[UIView alloc] init];
+    self.volumeView.userInteractionEnabled = YES;
     [self.contentContainer addSubview:self.volumeView];
 
     self.volumeIconView = [[UIImageView alloc] init];
     self.volumeIconView.contentMode = UIViewContentModeScaleAspectFit;
-    self.volumeIconView.tintColor = [UIColor whiteColor];
     [self.volumeView addSubview:self.volumeIconView];
 
     self.volumeProgressView = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleDefault];
     self.volumeProgressView.trackTintColor = [UIColor colorWithWhite:1.0 alpha:0.22];
     self.volumeProgressView.progressTintColor = [UIColor whiteColor];
-    self.volumeProgressView.layer.cornerRadius = 2.5;
+    self.volumeProgressView.layer.cornerRadius = 3.0;
     self.volumeProgressView.clipsToBounds = YES;
     [self.volumeView addSubview:self.volumeProgressView];
 
     self.volumePercentLabel = [[UILabel alloc] init];
-    self.volumePercentLabel.font = [UIFont monospacedDigitSystemFontOfSize:11.5 weight:UIFontWeightSemibold];
-    self.volumePercentLabel.textColor = [UIColor colorWithWhite:0.88 alpha:1.0];
+    self.volumePercentLabel.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightSemibold];
     self.volumePercentLabel.textAlignment = NSTextAlignmentRight;
     [self.volumeView addSubview:self.volumePercentLabel];
+
+    UIPanGestureRecognizer *volPan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleVolumePan:)];
+    [self.volumeView addGestureRecognizer:volPan];
+}
+
+- (void)setupBrightnessView {
+    self.brightnessView = [[UIView alloc] init];
+    self.brightnessView.userInteractionEnabled = YES;
+    [self.contentContainer addSubview:self.brightnessView];
+
+    self.brightnessIconView = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"sun.max.fill"]];
+    self.brightnessIconView.contentMode = UIViewContentModeScaleAspectFit;
+    self.brightnessIconView.tintColor = [UIColor systemYellowColor];
+    [self.brightnessView addSubview:self.brightnessIconView];
+
+    self.brightnessProgressView = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleDefault];
+    self.brightnessProgressView.trackTintColor = [UIColor colorWithWhite:1.0 alpha:0.22];
+    self.brightnessProgressView.progressTintColor = [UIColor systemYellowColor];
+    self.brightnessProgressView.layer.cornerRadius = 3.0;
+    self.brightnessProgressView.clipsToBounds = YES;
+    [self.brightnessView addSubview:self.brightnessProgressView];
+
+    self.brightnessPercentLabel = [[UILabel alloc] init];
+    self.brightnessPercentLabel.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightSemibold];
+    self.brightnessPercentLabel.textAlignment = NSTextAlignmentRight;
+    [self.brightnessView addSubview:self.brightnessPercentLabel];
+
+    UIPanGestureRecognizer *briPan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handleBrightnessPan:)];
+    [self.brightnessView addGestureRecognizer:briPan];
 }
 
 - (void)setupNotificationView {
@@ -323,14 +412,12 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     [self.notificationView addSubview:self.notifIconView];
 
     self.notifTitleLabel = [[UILabel alloc] init];
-    self.notifTitleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-    self.notifTitleLabel.textColor = [UIColor whiteColor];
+    self.notifTitleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
     self.notifTitleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
     [self.notificationView addSubview:self.notifTitleLabel];
 
     self.notifBodyLabel = [[UILabel alloc] init];
-    self.notifBodyLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightRegular];
-    self.notifBodyLabel.textColor = [UIColor colorWithWhite:0.78 alpha:1.0];
+    self.notifBodyLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightRegular];
     self.notifBodyLabel.numberOfLines = 2;
     self.notifBodyLabel.lineBreakMode = NSLineBreakByTruncatingTail;
     [self.notificationView addSubview:self.notifBodyLabel];
@@ -340,85 +427,287 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.callView = [[UIView alloc] init];
     [self.contentContainer addSubview:self.callView];
 
-    self.callIconView = [[UIImageView alloc] init];
+    self.callIconView = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"phone.fill"]];
     self.callIconView.contentMode = UIViewContentModeScaleAspectFit;
-    self.callIconView.image = [UIImage systemImageNamed:@"phone.fill"];
     self.callIconView.tintColor = [UIColor systemGreenColor];
     [self.callView addSubview:self.callIconView];
 
     self.callNameLabel = [[UILabel alloc] init];
-    self.callNameLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
-    self.callNameLabel.textColor = [UIColor whiteColor];
+    self.callNameLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
     self.callNameLabel.lineBreakMode = NSLineBreakByTruncatingTail;
     [self.callView addSubview:self.callNameLabel];
 
     self.callTimerLabel = [[UILabel alloc] init];
-    self.callTimerLabel.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightSemibold];
+    self.callTimerLabel.font = [UIFont monospacedDigitSystemFontOfSize:11.5 weight:UIFontWeightSemibold];
     self.callTimerLabel.textColor = [UIColor systemGreenColor];
     self.callTimerLabel.textAlignment = NSTextAlignmentRight;
     [self.callView addSubview:self.callTimerLabel];
+}
+
+- (void)setupFlashlightView {
+    self.flashlightView = [[KZIslandFlashlightView alloc] init];
+    self.flashlightView.delegate = self;
+    [self.contentContainer addSubview:self.flashlightView];
+}
+
+- (void)setupTimerViews {
+    // Compact timer pill
+    self.timerCompactView = [[UIView alloc] init];
+    [self.contentContainer addSubview:self.timerCompactView];
+
+    self.timerCompactIcon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"timer"]];
+    self.timerCompactIcon.tintColor = [UIColor systemOrangeColor];
+    self.timerCompactIcon.contentMode = UIViewContentModeScaleAspectFit;
+    [self.timerCompactView addSubview:self.timerCompactIcon];
+
+    self.timerCompactLabel = [[UILabel alloc] init];
+    self.timerCompactLabel.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightSemibold];
+    self.timerCompactLabel.textColor = [UIColor systemOrangeColor];
+    self.timerCompactLabel.textAlignment = NSTextAlignmentRight;
+    [self.timerCompactView addSubview:self.timerCompactLabel];
+
+    // Expanded timer card
+    self.timerExpandedView = [[UIView alloc] init];
+    [self.contentContainer addSubview:self.timerExpandedView];
+
+    self.timerTitleLabel = [[UILabel alloc] init];
+    self.timerTitleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
+    self.timerTitleLabel.textColor = [UIColor systemOrangeColor];
+    self.timerTitleLabel.text = @"Hẹn giờ nhanh";
+    [self.timerExpandedView addSubview:self.timerTitleLabel];
+
+    self.timerBigLabel = [[UILabel alloc] init];
+    self.timerBigLabel.font = [UIFont monospacedDigitSystemFontOfSize:28 weight:UIFontWeightLight];
+    self.timerBigLabel.textColor = [UIColor whiteColor];
+    self.timerBigLabel.textAlignment = NSTextAlignmentRight;
+    self.timerBigLabel.text = @"00:00";
+    [self.timerExpandedView addSubview:self.timerBigLabel];
+
+    self.timerProgressBar = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleDefault];
+    self.timerProgressBar.trackTintColor = [UIColor colorWithWhite:1.0 alpha:0.18];
+    self.timerProgressBar.progressTintColor = [UIColor systemOrangeColor];
+    self.timerProgressBar.layer.cornerRadius = 2.0;
+    self.timerProgressBar.clipsToBounds = YES;
+    [self.timerExpandedView addSubview:self.timerProgressBar];
+
+    self.timerPauseButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.timerPauseButton.backgroundColor = [UIColor colorWithRed:1.0 green:0.62 blue:0.04 alpha:0.24];
+    self.timerPauseButton.tintColor = [UIColor systemOrangeColor];
+    self.timerPauseButton.layer.cornerRadius = 16.0;
+    [self.timerPauseButton setImage:[UIImage systemImageNamed:@"pause.fill"] forState:UIControlStateNormal];
+    [self.timerPauseButton addTarget:self action:@selector(handleTimerPauseTap) forControlEvents:UIControlEventTouchUpInside];
+    [self.timerExpandedView addSubview:self.timerPauseButton];
+
+    self.timerCancelButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.timerCancelButton.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.14];
+    self.timerCancelButton.tintColor = [UIColor whiteColor];
+    self.timerCancelButton.layer.cornerRadius = 16.0;
+    [self.timerCancelButton setImage:[UIImage systemImageNamed:@"xmark"] forState:UIControlStateNormal];
+    [self.timerCancelButton addTarget:self action:@selector(handleTimerCancelTap) forControlEvents:UIControlEventTouchUpInside];
+    [self.timerExpandedView addSubview:self.timerCancelButton];
+
+    NSMutableArray *presetBtns = [NSMutableArray array];
+    NSArray *labels = @[@"1p", @"5p", @"10p", @"15p"];
+    NSArray *tags = @[@60, @300, @600, @900];
+    for (NSUInteger i = 0; i < labels.count; i++) {
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+        [b setTitle:labels[i] forState:UIControlStateNormal];
+        b.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+        b.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.14];
+        [b setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+        b.layer.cornerRadius = 12.0;
+        b.tag = [tags[i] integerValue];
+        [b addTarget:self action:@selector(handleTimerPresetTap:) forControlEvents:UIControlEventTouchUpInside];
+        [presetBtns addObject:b];
+    }
+    self.timerPresetStack = [[UIStackView alloc] initWithArrangedSubviews:presetBtns];
+    self.timerPresetStack.axis = UILayoutConstraintAxisHorizontal;
+    self.timerPresetStack.distribution = UIStackViewDistributionFillEqually;
+    self.timerPresetStack.spacing = 8.0;
+    [self.timerExpandedView addSubview:self.timerPresetStack];
+}
+
+- (void)setupQuickActionsView {
+    self.quickActionsView = [[UIView alloc] init];
+    [self.contentContainer addSubview:self.quickActionsView];
+
+    NSArray *icons = @[@"flashlight.off.fill", @"timer", @"bell.fill", @"gearshape.fill"];
+    NSArray *titles = @[@"Đèn pin", @"Hẹn giờ", @"Chuông", @"Cài đặt"];
+    NSMutableArray *arr = [NSMutableArray array];
+    for (NSUInteger i = 0; i < icons.count; i++) {
+        UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
+        btn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.12];
+        btn.tintColor = [UIColor whiteColor];
+        btn.layer.cornerRadius = 16.0;
+        btn.layer.cornerCurve = kCACornerCurveContinuous;
+        btn.tag = (NSInteger)i;
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightSemibold];
+        [btn setImage:[UIImage systemImageNamed:icons[i] withConfiguration:cfg] forState:UIControlStateNormal];
+        btn.accessibilityLabel = titles[i];
+        [btn addTarget:self action:@selector(handleQuickActionTap:) forControlEvents:UIControlEventTouchUpInside];
+        [self.quickActionsView addSubview:btn];
+        [arr addObject:btn];
+    }
+    self.quickButtons = [arr copy];
 }
 
 #pragma mark - Sizing
 
 - (CGSize)desiredSizeForMode:(KZIslandMode)mode containerWidth:(CGFloat)containerWidth {
     KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
-    CGFloat maxW = MAX(220.0, containerWidth - 20.0);
+    CGFloat s = p.globalScale;
+    CGFloat maxW = MAX(200.0, containerWidth - 18.0);
 
     switch (mode) {
         case KZIslandModeIdle:
             return CGSizeMake(MIN(maxW, p.pillWidth), p.pillHeight);
         case KZIslandModeCompactMusic:
-            return CGSizeMake(MIN(maxW, MAX(176.0, p.pillWidth + 56.0)), MAX(30.0, p.pillHeight + 2.0));
+            return CGSizeMake(MIN(maxW, MAX(124.0, (p.pillWidth + 52.0) * s)), MAX(24.0, (p.pillHeight + 4.0) * s));
         case KZIslandModeExpandedMusic:
-            return CGSizeMake(MIN(maxW, 344.0), 152.0);
+            return CGSizeMake(MIN(maxW, 336.0 * s), MAX(130.0, 148.0 * s));
         case KZIslandModeNotice:
-            return CGSizeMake(MIN(maxW, 236.0), 34.0);
+            return CGSizeMake(MIN(maxW, 224.0 * s), MAX(28.0, 32.0 * s));
         case KZIslandModeVolumeHUD:
-            return CGSizeMake(MIN(maxW, 224.0), 34.0);
+        case KZIslandModeBrightnessHUD:
+            return CGSizeMake(MIN(maxW, 214.0 * s), MAX(28.0, 32.0 * s));
         case KZIslandModeNotificationPeek:
-            return CGSizeMake(MIN(maxW, 344.0), 68.0);
+            return CGSizeMake(MIN(maxW, 338.0 * s), MAX(56.0, 66.0 * s));
         case KZIslandModeActiveCall:
-            return CGSizeMake(MIN(maxW, 232.0), 34.0);
+            return CGSizeMake(MIN(maxW, 218.0 * s), MAX(28.0, 32.0 * s));
+        case KZIslandModeFlashlightCard:
+            return CGSizeMake(MIN(maxW, 188.0 * s), MAX(172.0, 210.0 * s));
+        case KZIslandModeTimerCompact:
+            return CGSizeMake(MIN(maxW, 148.0 * s), MAX(25.0, 28.0 * s));
+        case KZIslandModeTimerExpanded:
+            return CGSizeMake(MIN(maxW, 300.0 * s), MAX(124.0, 138.0 * s));
+        case KZIslandModeQuickActions:
+            return CGSizeMake(MIN(maxW, 290.0 * s), MAX(68.0, 74.0 * s));
     }
 }
 
-#pragma mark - Preferences
+#pragma mark - Styles & Preferences
+
+- (void)applyVisualStyle {
+    KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
+    KZIslandVisualStyle style = p.visualStyle;
+    BOOL light = (style == KZIslandVisualStyleLightGlass);
+
+    self.primaryTextColor = light ? [UIColor colorWithWhite:0.08 alpha:1.0] : [UIColor whiteColor];
+    self.secondaryTextColor = light ? [UIColor colorWithWhite:0.25 alpha:0.9] : [UIColor colorWithWhite:0.74 alpha:1.0];
+
+    self.layer.shadowOpacity = 0.0;
+    self.layer.shadowRadius = 0.0;
+    self.liquidSheenLayer.hidden = YES;
+    self.specularRimLayer.hidden = YES;
+    self.layer.borderWidth = 0.0;
+
+    switch (style) {
+        case KZIslandVisualStyleOLED: {
+            self.blurView.hidden = YES;
+            self.solidBackgroundView.hidden = NO;
+            self.solidBackgroundView.backgroundColor = [UIColor blackColor];
+            self.solidBackgroundView.alpha = p.backgroundAlpha;
+            if (p.showSubtleBorder) {
+                self.layer.borderWidth = 0.5;
+                self.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.14].CGColor;
+            }
+            break;
+        }
+        case KZIslandVisualStyleLiquidGlass: {
+            self.blurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialDark];
+            self.blurView.hidden = NO;
+            self.solidBackgroundView.hidden = NO;
+            self.solidBackgroundView.backgroundColor = [UIColor colorWithWhite:0.02 alpha:0.52];
+            self.solidBackgroundView.alpha = p.backgroundAlpha;
+            self.liquidSheenLayer.hidden = NO;
+            self.specularRimLayer.hidden = NO;
+            self.specularRimLayer.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.28].CGColor;
+            self.layer.masksToBounds = YES;
+            break;
+        }
+        case KZIslandVisualStyleNeonGlow: {
+            self.blurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark];
+            self.blurView.hidden = NO;
+            self.solidBackgroundView.hidden = NO;
+            self.solidBackgroundView.backgroundColor = [UIColor colorWithWhite:0.02 alpha:0.74];
+            UIColor *glow = (self.currentMode == KZIslandModeNotice) ? self.currentNoticeColor : self.accentColor;
+            self.layer.borderWidth = 1.25;
+            self.layer.borderColor = [glow colorWithAlphaComponent:0.82].CGColor;
+            self.liquidSheenLayer.hidden = NO;
+            break;
+        }
+        case KZIslandVisualStyleTitanium: {
+            self.blurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark];
+            self.blurView.hidden = NO;
+            self.solidBackgroundView.hidden = NO;
+            self.solidBackgroundView.backgroundColor = [UIColor colorWithRed:0.07 green:0.08 blue:0.10 alpha:0.82];
+            self.layer.borderWidth = 1.1;
+            self.layer.borderColor = [UIColor colorWithRed:0.72 green:0.75 blue:0.80 alpha:0.52].CGColor;
+            self.liquidSheenLayer.hidden = NO;
+            break;
+        }
+        case KZIslandVisualStyleMinimal: {
+            self.blurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleDark];
+            self.blurView.hidden = NO;
+            self.solidBackgroundView.hidden = NO;
+            self.solidBackgroundView.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.45];
+            break;
+        }
+        case KZIslandVisualStyleLightGlass: {
+            self.blurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialLight];
+            self.blurView.hidden = NO;
+            self.solidBackgroundView.hidden = NO;
+            self.solidBackgroundView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.35];
+            self.liquidSheenLayer.hidden = NO;
+            self.specularRimLayer.hidden = NO;
+            self.specularRimLayer.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.65].CGColor;
+            break;
+        }
+    }
+
+    // Apply adaptive text colors
+    self.idleClockLabel.textColor = self.primaryTextColor;
+    self.expandedTitleLabel.textColor = self.primaryTextColor;
+    self.expandedArtistLabel.textColor = self.secondaryTextColor;
+    self.elapsedLabel.textColor = self.secondaryTextColor;
+    self.remainingLabel.textColor = self.secondaryTextColor;
+    self.prevButton.tintColor = self.primaryTextColor;
+    self.playPauseButton.tintColor = self.primaryTextColor;
+    self.nextButton.tintColor = self.primaryTextColor;
+    self.noticeTitleLabel.textColor = self.primaryTextColor;
+    self.volumePercentLabel.textColor = self.primaryTextColor;
+    self.brightnessPercentLabel.textColor = self.primaryTextColor;
+    self.notifTitleLabel.textColor = self.primaryTextColor;
+    self.notifBodyLabel.textColor = self.secondaryTextColor;
+    self.callNameLabel.textColor = self.primaryTextColor;
+}
 
 - (void)applyPreferencesAnimated:(BOOL)animated {
     KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
 
     void (^applyBlock)(void) = ^{
-        self.blurView.hidden = !p.useBlur;
-        self.solidBackgroundView.hidden = p.useBlur;
-        self.solidBackgroundView.alpha = p.backgroundAlpha;
+        [self applyVisualStyle];
 
-        if (p.showSubtleBorder) {
-            self.layer.borderWidth = 0.6;
-            self.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.16].CGColor;
-        } else {
-            self.layer.borderWidth = 0.0;
-        }
+        BOOL showClock = (p.idleStyle == KZIslandIdleStyleMiniClock || p.idleStyle == KZIslandIdleStyleClockBattery);
+        BOOL showBat = (p.idleStyle == KZIslandIdleStyleClockBattery);
+        BOOL dualCam = (p.idleStyle == KZIslandIdleStyleDualCamera);
 
-        BOOL showClock = (p.idleStyle == KZIslandIdleStyleMiniClock);
         self.idleClockLabel.hidden = !showClock;
+        self.idleBatteryLabel.hidden = !showBat;
         self.cameraDotView.hidden = showClock;
+        self.sensorDotView.hidden = !dualCam;
 
-        if (p.albumTintEnabled) {
-            self.compactVisualizer.barColor = self.accentColor;
-            self.expandedVisualizer.barColor = self.accentColor;
-            self.progressSlider.minimumTrackTintColor = self.accentColor;
-        } else {
-            self.compactVisualizer.barColor = [UIColor whiteColor];
-            self.expandedVisualizer.barColor = [UIColor whiteColor];
-            self.progressSlider.minimumTrackTintColor = [UIColor whiteColor];
-        }
+        UIColor *tint = p.albumTintEnabled ? self.accentColor : self.primaryTextColor;
+        self.compactVisualizer.barColor = tint;
+        self.expandedVisualizer.barColor = tint;
+        self.progressSlider.minimumTrackTintColor = tint;
 
         [self updateCornerRadiusForCurrentMode];
+        [self setNeedsLayout];
     };
 
     if (animated) {
-        [UIView animateWithDuration:0.25 animations:applyBlock];
+        [UIView animateWithDuration:0.22 animations:applyBlock];
     } else {
         applyBlock();
     }
@@ -427,11 +716,17 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
 - (void)updateCornerRadiusForCurrentMode {
     KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
     if (self.currentMode == KZIslandModeExpandedMusic) {
-        self.layer.cornerRadius = 32.0;
+        self.layer.cornerRadius = 30.0;
+    } else if (self.currentMode == KZIslandModeFlashlightCard) {
+        self.layer.cornerRadius = 38.0;
+    } else if (self.currentMode == KZIslandModeTimerExpanded) {
+        self.layer.cornerRadius = 28.0;
+    } else if (self.currentMode == KZIslandModeQuickActions) {
+        self.layer.cornerRadius = 26.0;
     } else if (self.currentMode == KZIslandModeNotificationPeek) {
         self.layer.cornerRadius = 24.0;
     } else if (self.currentMode == KZIslandModeIdle) {
-        self.layer.cornerRadius = p.cornerRadius;
+        self.layer.cornerRadius = MIN(p.cornerRadius, CGRectGetHeight(self.bounds) * 0.5);
     } else {
         self.layer.cornerRadius = MIN(CGRectGetHeight(self.bounds) * 0.5, 22.0);
     }
@@ -449,82 +744,138 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.solidBackgroundView.frame = bounds;
     self.contentContainer.frame = bounds;
 
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [self updateCornerRadiusForCurrentMode];
+    self.liquidSheenLayer.frame = bounds;
+    self.specularRimLayer.frame = bounds;
+    UIBezierPath *rimPath = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, 0.5, 0.5)
+                                                       cornerRadius:MAX(0, self.layer.cornerRadius - 0.5)];
+    self.specularRimLayer.path = rimPath.CGPath;
+    [CATransaction commit];
+
     // Idle
     self.idleView.frame = bounds;
-    self.idleClockLabel.frame = CGRectInset(bounds, 10, 0);
-    CGFloat camSize = 10.0;
-    self.cameraDotView.frame = CGRectMake(w - camSize - 11.0, (h - camSize) * 0.5, camSize, camSize);
+    if (!self.idleBatteryLabel.hidden) {
+        self.idleClockLabel.frame = CGRectMake(8, 0, w * 0.54, h);
+        self.idleBatteryLabel.frame = CGRectMake(w * 0.52, 0, w * 0.42, h);
+    } else {
+        self.idleClockLabel.frame = CGRectInset(bounds, 6, 0);
+    }
+    CGFloat camSize = MAX(6.0, MIN(10.0, h * 0.40));
+    self.cameraDotView.frame = CGRectMake(w - camSize - 8.0, (h - camSize) * 0.5, camSize, camSize);
     self.cameraDotView.layer.cornerRadius = camSize * 0.5;
-    CGFloat dotSize = 6.5;
-    self.statusDotView.frame = CGRectMake(11.0, (h - dotSize) * 0.5, dotSize, dotSize);
+    CGFloat sensSize = MAX(5.0, MIN(8.0, h * 0.30));
+    self.sensorDotView.frame = CGRectMake(w - camSize - sensSize - 16.0, (h - sensSize) * 0.5, sensSize, sensSize);
+    self.sensorDotView.layer.cornerRadius = sensSize * 0.5;
+    CGFloat dotSize = 5.5;
+    self.statusDotView.frame = CGRectMake(8.0, (h - dotSize) * 0.5, dotSize, dotSize);
     self.statusDotView.layer.cornerRadius = dotSize * 0.5;
 
     // Compact music
     self.compactMusicView.frame = bounds;
-    CGFloat artSide = MIN(h - 8.0, 22.0);
-    self.compactArtworkView.frame = CGRectMake(9.0, (h - artSide) * 0.5, artSide, artSide);
-    self.compactVisualizer.frame = CGRectMake(w - 31.0, (h - 16.0) * 0.5, 21.0, 16.0);
+    CGFloat artSide = MIN(h - 6.0, 21.0);
+    self.compactArtworkView.frame = CGRectMake(7.0, (h - artSide) * 0.5, artSide, artSide);
+    self.compactVisualizer.frame = CGRectMake(w - 28.0, (h - 14.0) * 0.5, 20.0, 14.0);
 
     // Expanded music
     self.expandedMusicView.frame = bounds;
-    CGFloat expArt = 50.0;
-    self.expandedArtworkView.frame = CGRectMake(18.0, 18.0, expArt, expArt);
-    CGFloat textX = 18.0 + expArt + 12.0;
-    CGFloat textW = MAX(40.0, w - textX - 48.0);
-    self.expandedTitleLabel.frame = CGRectMake(textX, 23.0, textW, 20.0);
-    self.expandedArtistLabel.frame = CGRectMake(textX, 43.0, textW, 16.0);
-    self.expandedVisualizer.frame = CGRectMake(w - 44.0, 32.0, 24.0, 18.0);
+    CGFloat expArt = MIN(50.0, h * 0.34);
+    self.expandedArtworkView.frame = CGRectMake(16.0, 16.0, expArt, expArt);
+    CGFloat textX = 16.0 + expArt + 12.0;
+    CGFloat textW = MAX(40.0, w - textX - 46.0);
+    self.expandedTitleLabel.frame = CGRectMake(textX, 18.0, textW, 19.0);
+    self.expandedArtistLabel.frame = CGRectMake(textX, 37.0, textW, 16.0);
+    self.routeBadgeLabel.frame = CGRectMake(textX, 53.0, textW, 13.0);
+    self.expandedVisualizer.frame = CGRectMake(w - 40.0, 28.0, 22.0, 16.0);
 
-    CGFloat sliderY = 82.0;
-    self.elapsedLabel.frame = CGRectMake(18.0, sliderY - 2.0, 38.0, 16.0);
-    self.remainingLabel.frame = CGRectMake(w - 56.0, sliderY - 2.0, 38.0, 16.0);
-    self.progressSlider.frame = CGRectMake(58.0, sliderY - 8.0, MAX(60.0, w - 116.0), 28.0);
+    CGFloat sliderY = h * 0.54;
+    self.elapsedLabel.frame = CGRectMake(16.0, sliderY - 2.0, 38.0, 16.0);
+    self.remainingLabel.frame = CGRectMake(w - 54.0, sliderY - 2.0, 38.0, 16.0);
+    self.progressSlider.frame = CGRectMake(54.0, sliderY - 8.0, MAX(60.0, w - 108.0), 28.0);
 
-    CGFloat btnY = 104.0;
-    CGFloat btnSize = 40.0;
-    CGFloat centerX = w * 0.5;
-    self.playPauseButton.frame = CGRectMake(centerX - btnSize * 0.5, btnY, btnSize, btnSize);
-    self.prevButton.frame = CGRectMake(centerX - 68.0 - btnSize * 0.5, btnY, btnSize, btnSize);
-    self.nextButton.frame = CGRectMake(centerX + 68.0 - btnSize * 0.5, btnY, btnSize, btnSize);
+    CGFloat btnSize = 38.0;
+    CGFloat btnY = h - btnSize - 10.0;
+    CGFloat cx = w * 0.5;
+    self.playPauseButton.frame = CGRectMake(cx - btnSize * 0.5, btnY, btnSize, btnSize);
+    self.prevButton.frame = CGRectMake(cx - 64.0 - btnSize * 0.5, btnY, btnSize, btnSize);
+    self.nextButton.frame = CGRectMake(cx + 64.0 - btnSize * 0.5, btnY, btnSize, btnSize);
 
     // Notice
     self.noticeView.frame = bounds;
-    self.noticeIconView.frame = CGRectMake(12.0, (h - 19.0) * 0.5, 19.0, 19.0);
-    self.noticeSubtitleLabel.frame = CGRectMake(w - 72.0, 0, 60.0, h);
-    self.noticeTitleLabel.frame = CGRectMake(38.0, 0, MAX(40.0, w - 112.0), h);
+    self.noticeIconView.frame = CGRectMake(11.0, (h - 17.0) * 0.5, 17.0, 17.0);
+    self.noticeSubtitleLabel.frame = CGRectMake(w - 68.0, 0, 56.0, h);
+    self.noticeTitleLabel.frame = CGRectMake(34.0, 0, MAX(40.0, w - 104.0), h);
 
-    // Volume
+    // Volume & Brightness
     self.volumeView.frame = bounds;
-    self.volumeIconView.frame = CGRectMake(12.0, (h - 18.0) * 0.5, 18.0, 18.0);
-    self.volumePercentLabel.frame = CGRectMake(w - 46.0, 0, 34.0, h);
-    self.volumeProgressView.frame = CGRectMake(37.0, (h - 5.0) * 0.5, MAX(40.0, w - 88.0), 5.0);
+    self.volumeIconView.frame = CGRectMake(11.0, (h - 17.0) * 0.5, 17.0, 17.0);
+    self.volumePercentLabel.frame = CGRectMake(w - 44.0, 0, 34.0, h);
+    self.volumeProgressView.frame = CGRectMake(34.0, (h - 5.5) * 0.5, MAX(40.0, w - 82.0), 5.5);
 
-    // Notification peek
+    self.brightnessView.frame = bounds;
+    self.brightnessIconView.frame = CGRectMake(11.0, (h - 17.0) * 0.5, 17.0, 17.0);
+    self.brightnessPercentLabel.frame = CGRectMake(w - 44.0, 0, 34.0, h);
+    self.brightnessProgressView.frame = CGRectMake(34.0, (h - 5.5) * 0.5, MAX(40.0, w - 82.0), 5.5);
+
+    // Notification
     self.notificationView.frame = bounds;
-    CGFloat nIcon = 38.0;
-    self.notifIconView.frame = CGRectMake(15.0, (h - nIcon) * 0.5, nIcon, nIcon);
-    self.notifTitleLabel.frame = CGRectMake(63.0, 12.0, MAX(60.0, w - 79.0), 17.0);
-    self.notifBodyLabel.frame = CGRectMake(63.0, 29.0, MAX(60.0, w - 79.0), 30.0);
+    CGFloat nIcon = MIN(36.0, h - 18.0);
+    self.notifIconView.frame = CGRectMake(14.0, (h - nIcon) * 0.5, nIcon, nIcon);
+    self.notifTitleLabel.frame = CGRectMake(14.0 + nIcon + 10.0, 10.0, MAX(50.0, w - nIcon - 38.0), 17.0);
+    self.notifBodyLabel.frame = CGRectMake(14.0 + nIcon + 10.0, 27.0, MAX(50.0, w - nIcon - 38.0), h - 34.0);
 
     // Call
     self.callView.frame = bounds;
-    self.callIconView.frame = CGRectMake(13.0, (h - 18.0) * 0.5, 18.0, 18.0);
-    self.callTimerLabel.frame = CGRectMake(w - 64.0, 0, 52.0, h);
-    self.callNameLabel.frame = CGRectMake(38.0, 0, MAX(40.0, w - 104.0), h);
+    self.callIconView.frame = CGRectMake(12.0, (h - 17.0) * 0.5, 17.0, 17.0);
+    self.callTimerLabel.frame = CGRectMake(w - 62.0, 0, 50.0, h);
+    self.callNameLabel.frame = CGRectMake(35.0, 0, MAX(40.0, w - 99.0), h);
 
-    [self updateCornerRadiusForCurrentMode];
+    // Flashlight card
+    self.flashlightView.frame = bounds;
+
+    // Timer compact
+    self.timerCompactView.frame = bounds;
+    self.timerCompactIcon.frame = CGRectMake(10.0, (h - 15.0) * 0.5, 15.0, 15.0);
+    self.timerCompactLabel.frame = CGRectMake(30.0, 0, w - 40.0, h);
+
+    // Timer expanded
+    self.timerExpandedView.frame = bounds;
+    self.timerTitleLabel.frame = CGRectMake(16.0, 16.0, 110.0, 18.0);
+    self.timerBigLabel.frame = CGRectMake(w - 130.0, 10.0, 114.0, 34.0);
+    self.timerProgressBar.frame = CGRectMake(16.0, 52.0, w - 32.0, 4.0);
+    self.timerPauseButton.frame = CGRectMake(16.0, 64.0, 48.0, 32.0);
+    self.timerCancelButton.frame = CGRectMake(72.0, 64.0, 48.0, 32.0);
+    self.timerPresetStack.frame = CGRectMake(16.0, h - 38.0, w - 32.0, 26.0);
+
+    // Quick Actions
+    self.quickActionsView.frame = bounds;
+    CGFloat pad = 12.0;
+    CGFloat gap = 10.0;
+    CGFloat btnW = (w - pad * 2 - gap * 3) / 4.0;
+    CGFloat btnH = h - pad * 2;
+    for (NSUInteger i = 0; i < self.quickButtons.count; i++) {
+        self.quickButtons[i].frame = CGRectMake(pad + i * (btnW + gap), pad, btnW, btnH);
+    }
 }
 
 #pragma mark - State Updates
 
-- (void)updateClockText:(NSString *)text {
+- (void)updateClockText:(NSString *)text batteryPercent:(NSInteger)batteryPct charging:(BOOL)charging {
     self.idleClockLabel.text = text ?: @"";
+    if (batteryPct >= 0) {
+        self.idleBatteryLabel.text = [NSString stringWithFormat:@"%@%ld%%", charging ? @"⚡" : @"", (long)batteryPct];
+        if (charging) {
+            self.idleBatteryLabel.textColor = [UIColor systemGreenColor];
+        } else if (batteryPct <= 20) {
+            self.idleBatteryLabel.textColor = [UIColor systemRedColor];
+        } else {
+            self.idleBatteryLabel.textColor = self.primaryTextColor;
+        }
+    }
 }
 
 - (void)updateIndicatorsWithFlashlightOn:(BOOL)flashlightOn recording:(BOOL)recording {
-    self.flashlightOn = flashlightOn;
-    self.screenRecording = recording;
-
     if (recording) {
         self.statusDotView.hidden = NO;
         self.statusDotView.backgroundColor = [UIColor systemRedColor];
@@ -536,17 +887,32 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     }
 }
 
+- (void)updatePlayingStateOnly:(BOOL)isPlaying {
+    self.isPlaying = isPlaying;
+    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightSemibold];
+    [self.playPauseButton setImage:[UIImage systemImageNamed:(isPlaying ? @"pause.fill" : @"play.fill") withConfiguration:cfg]
+                          forState:UIControlStateNormal];
+    BOOL visEnabled = [KZIslandPrefs sharedPrefs].visualizerEnabled;
+    if (isPlaying && visEnabled) {
+        [self.compactVisualizer startAnimating];
+        [self.expandedVisualizer startAnimating];
+    } else {
+        [self.compactVisualizer stopAnimating];
+        [self.expandedVisualizer stopAnimating];
+    }
+}
+
 - (void)updateMediaTitle:(NSString *)title
                   artist:(NSString *)artist
                  artwork:(UIImage *)artwork
                isPlaying:(BOOL)isPlaying
                  elapsed:(NSTimeInterval)elapsed
-                duration:(NSTimeInterval)duration {
-    self.isPlaying = isPlaying;
+                duration:(NSTimeInterval)duration
+               routeName:(NSString *)routeName {
     self.currentDuration = duration;
-
     self.expandedTitleLabel.text = (title.length > 0) ? title : @"Đang phát";
     self.expandedArtistLabel.text = artist ?: @"";
+    self.routeBadgeLabel.text = routeName ?: @"";
 
     if (artwork) {
         self.compactArtworkView.image = artwork;
@@ -559,80 +925,75 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
         self.accentColor = [UIColor colorWithRed:0.35 green:0.78 blue:1.0 alpha:1.0];
     }
 
-    BOOL useTint = [KZIslandPrefs sharedPrefs].albumTintEnabled;
-    UIColor *tint = useTint ? self.accentColor : [UIColor whiteColor];
+    KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
+    UIColor *tint = p.albumTintEnabled ? self.accentColor : self.primaryTextColor;
     self.compactVisualizer.barColor = tint;
     self.expandedVisualizer.barColor = tint;
     self.progressSlider.minimumTrackTintColor = tint;
 
-    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:24 weight:UIImageSymbolWeightSemibold];
-    NSString *playIcon = isPlaying ? @"pause.fill" : @"play.fill";
-    [self.playPauseButton setImage:[UIImage systemImageNamed:playIcon withConfiguration:cfg] forState:UIControlStateNormal];
-
-    BOOL visEnabled = [KZIslandPrefs sharedPrefs].visualizerEnabled;
+    BOOL visEnabled = p.visualizerEnabled;
     self.compactVisualizer.hidden = !visEnabled;
     self.expandedVisualizer.hidden = !visEnabled;
 
-    if (isPlaying && visEnabled) {
-        [self.compactVisualizer startAnimating];
-        [self.expandedVisualizer startAnimating];
-    } else {
-        [self.compactVisualizer stopAnimating];
-        [self.expandedVisualizer stopAnimating];
+    if (p.visualStyle == KZIslandVisualStyleNeonGlow) {
+        self.layer.borderColor = [self.accentColor colorWithAlphaComponent:0.82].CGColor;
     }
 
+    [self updatePlayingStateOnly:isPlaying];
     [self updateProgressElapsed:elapsed duration:duration];
 }
 
 - (void)updateProgressElapsed:(NSTimeInterval)elapsed duration:(NSTimeInterval)duration {
     self.currentDuration = duration;
     if (self.isScrubbing) return;
-
     self.elapsedLabel.text = KZFormatDuration(elapsed);
-    NSTimeInterval rem = MAX(0, duration - elapsed);
-    self.remainingLabel.text = [NSString stringWithFormat:@"-%@", KZFormatDuration(rem)];
-    if (duration > 0.5) {
-        self.progressSlider.value = (float)MIN(1.0, MAX(0.0, elapsed / duration));
-    } else {
-        self.progressSlider.value = 0.0;
-    }
+    self.remainingLabel.text = [NSString stringWithFormat:@"-%@", KZFormatDuration(MAX(0, duration - elapsed))];
+    self.progressSlider.value = (duration > 0.5) ? (float)MIN(1.0, MAX(0.0, elapsed / duration)) : 0.0;
 }
 
 - (void)configureNoticeWithSymbol:(NSString *)symbolName
                             color:(UIColor *)tintColor
                             title:(NSString *)title
                          subtitle:(NSString *)subtitle {
-    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold];
+    self.currentNoticeColor = tintColor ?: [UIColor whiteColor];
+    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIImageSymbolWeightSemibold];
     self.noticeIconView.image = [UIImage systemImageNamed:symbolName withConfiguration:cfg];
-    self.noticeIconView.tintColor = tintColor ?: [UIColor whiteColor];
+    self.noticeIconView.tintColor = self.currentNoticeColor;
     self.noticeTitleLabel.text = title ?: @"";
     self.noticeSubtitleLabel.text = subtitle ?: @"";
-    self.noticeSubtitleLabel.textColor = tintColor ?: [UIColor colorWithWhite:0.85 alpha:1.0];
+    self.noticeSubtitleLabel.textColor = self.currentNoticeColor;
+    if ([KZIslandPrefs sharedPrefs].visualStyle == KZIslandVisualStyleNeonGlow) {
+        self.layer.borderColor = [self.currentNoticeColor colorWithAlphaComponent:0.85].CGColor;
+    }
 }
 
 - (void)configureVolume:(float)volume muted:(BOOL)muted {
     float clamped = MAX(0.0f, MIN(1.0f, volume));
     NSString *sym = @"speaker.wave.2.fill";
-    if (muted || clamped < 0.01f) {
-        sym = @"speaker.slash.fill";
-    } else if (clamped < 0.34f) {
-        sym = @"speaker.wave.1.fill";
-    } else if (clamped > 0.67f) {
-        sym = @"speaker.wave.3.fill";
-    }
+    if (muted || clamped < 0.01f) sym = @"speaker.slash.fill";
+    else if (clamped < 0.34f) sym = @"speaker.wave.1.fill";
+    else if (clamped > 0.67f) sym = @"speaker.wave.3.fill";
+
     UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIImageSymbolWeightSemibold];
     self.volumeIconView.image = [UIImage systemImageNamed:sym withConfiguration:cfg];
-    self.volumeIconView.tintColor = (muted || clamped < 0.01f) ? [UIColor systemRedColor] : [UIColor whiteColor];
-    self.volumeProgressView.progressTintColor = (muted || clamped < 0.01f) ? [UIColor systemRedColor] : [UIColor whiteColor];
+    UIColor *tint = (muted || clamped < 0.01f) ? [UIColor systemRedColor] : self.primaryTextColor;
+    self.volumeIconView.tintColor = tint;
+    self.volumeProgressView.progressTintColor = (muted || clamped < 0.01f) ? [UIColor systemRedColor] : self.accentColor;
     [self.volumeProgressView setProgress:clamped animated:YES];
     self.volumePercentLabel.text = [NSString stringWithFormat:@"%d%%", (int)llroundf(clamped * 100.0f)];
+}
+
+- (void)configureBrightness:(float)brightness {
+    float clamped = MAX(0.0f, MIN(1.0f, brightness));
+    [self.brightnessProgressView setProgress:clamped animated:YES];
+    self.brightnessPercentLabel.text = [NSString stringWithFormat:@"%d%%", (int)llroundf(clamped * 100.0f)];
 }
 
 - (void)configureNotificationWithAppIcon:(UIImage *)icon
                                    title:(NSString *)title
                                     body:(NSString *)body {
     self.notifIconView.image = icon ?: [UIImage systemImageNamed:@"bell.badge.fill"];
-    self.notifIconView.tintColor = [UIColor whiteColor];
+    self.notifIconView.tintColor = self.primaryTextColor;
     self.notifTitleLabel.text = title ?: @"Thông báo";
     self.notifBodyLabel.text = body ?: @"";
 }
@@ -642,39 +1003,73 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     self.callTimerLabel.text = durationText ?: @"";
 }
 
-- (void)transitionToMode:(KZIslandMode)mode animated:(BOOL)animated {
-    self.currentMode = mode;
+- (void)configureFlashlightLevel:(NSUInteger)level animated:(BOOL)animated {
+    [self.flashlightView updateWithLevel:level animated:animated];
+}
 
+- (void)configureTimerRemaining:(NSTimeInterval)remaining total:(NSTimeInterval)total paused:(BOOL)paused {
+    NSString *formatted = KZFormatDuration(remaining);
+    self.timerCompactLabel.text = formatted;
+    self.timerBigLabel.text = formatted;
+    float frac = (total > 0.5) ? (float)MIN(1.0, MAX(0.0, remaining / total)) : 0.0f;
+    [self.timerProgressBar setProgress:frac animated:YES];
+    [self.timerPauseButton setImage:[UIImage systemImageNamed:(paused ? @"play.fill" : @"pause.fill")] forState:UIControlStateNormal];
+}
+
+- (void)updateQuickActionStatesFlashlight:(BOOL)flashOn muted:(BOOL)muted timerRunning:(BOOL)timerRunning {
+    if (self.quickButtons.count < 4) return;
+    UIButton *flashBtn = self.quickButtons[0];
+    UIButton *timerBtn = self.quickButtons[1];
+    UIButton *muteBtn = self.quickButtons[2];
+
+    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightSemibold];
+    [flashBtn setImage:[UIImage systemImageNamed:(flashOn ? @"flashlight.on.fill" : @"flashlight.off.fill") withConfiguration:cfg] forState:UIControlStateNormal];
+    flashBtn.backgroundColor = flashOn ? [UIColor colorWithRed:1.0 green:0.85 blue:0.35 alpha:0.32] : [UIColor colorWithWhite:1.0 alpha:0.12];
+    flashBtn.tintColor = flashOn ? [UIColor colorWithRed:1.0 green:0.85 blue:0.35 alpha:1.0] : [UIColor whiteColor];
+
+    timerBtn.backgroundColor = timerRunning ? [UIColor colorWithRed:1.0 green:0.62 blue:0.04 alpha:0.32] : [UIColor colorWithWhite:1.0 alpha:0.12];
+    timerBtn.tintColor = timerRunning ? [UIColor systemOrangeColor] : [UIColor whiteColor];
+
+    [muteBtn setImage:[UIImage systemImageNamed:(muted ? @"bell.slash.fill" : @"bell.fill") withConfiguration:cfg] forState:UIControlStateNormal];
+    muteBtn.backgroundColor = muted ? [UIColor colorWithRed:1.0 green:0.27 blue:0.23 alpha:0.32] : [UIColor colorWithWhite:1.0 alpha:0.12];
+    muteBtn.tintColor = muted ? [UIColor systemRedColor] : [UIColor whiteColor];
+}
+
+- (void)transitionToMode:(KZIslandMode)mode animated:(BOOL)animated {
     NSDictionary<NSNumber *, UIView *> *map = @{
         @(KZIslandModeIdle): self.idleView,
         @(KZIslandModeCompactMusic): self.compactMusicView,
         @(KZIslandModeExpandedMusic): self.expandedMusicView,
         @(KZIslandModeNotice): self.noticeView,
         @(KZIslandModeVolumeHUD): self.volumeView,
+        @(KZIslandModeBrightnessHUD): self.brightnessView,
         @(KZIslandModeNotificationPeek): self.notificationView,
         @(KZIslandModeActiveCall): self.callView,
+        @(KZIslandModeFlashlightCard): self.flashlightView,
+        @(KZIslandModeTimerCompact): self.timerCompactView,
+        @(KZIslandModeTimerExpanded): self.timerExpandedView,
+        @(KZIslandModeQuickActions): self.quickActionsView,
     };
 
-    void (^applyVisibility)(void) = ^{
-        for (NSNumber *key in map) {
-            UIView *view = map[key];
-            BOOL show = (key.integerValue == mode);
-            view.alpha = show ? 1.0 : 0.0;
-            view.hidden = !show;
-        }
+    UIView *target = map[@(mode)];
+
+    // FIX FLICKER: if staying in the exact same mode and already visible, DO NOT reset alpha to 0!
+    if (self.currentMode == mode && target && !target.hidden && target.alpha >= 0.99) {
         [self updateCornerRadiusForCurrentMode];
-    };
+        return;
+    }
+
+    self.currentMode = mode;
 
     if (animated) {
-        // Unhide target before fading in
-        UIView *target = map[@(mode)];
         target.hidden = NO;
         target.alpha = 0.0;
-        [UIView animateWithDuration:0.22 delay:0.0 options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction animations:^{
+        [UIView animateWithDuration:0.20 delay:0.0 options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState animations:^{
             for (NSNumber *key in map) {
                 UIView *view = map[key];
                 view.alpha = (key.integerValue == mode) ? 1.0 : 0.0;
             }
+            [self applyVisualStyle];
             [self updateCornerRadiusForCurrentMode];
         } completion:^(BOOL finished) {
             for (NSNumber *key in map) {
@@ -683,11 +1078,18 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
             }
         }];
     } else {
-        applyVisibility();
+        for (NSNumber *key in map) {
+            UIView *view = map[key];
+            BOOL show = (key.integerValue == mode);
+            view.alpha = show ? 1.0 : 0.0;
+            view.hidden = !show;
+        }
+        [self applyVisualStyle];
+        [self updateCornerRadiusForCurrentMode];
     }
 }
 
-#pragma mark - Actions
+#pragma mark - Controls & Delegates
 
 - (void)handlePlayPauseTap {
     if ([self.delegate respondsToSelector:@selector(islandPillDidTapPlayPause)]) {
@@ -713,14 +1115,68 @@ static NSString *KZFormatDuration(NSTimeInterval seconds) {
     }
 }
 
-- (void)sliderTouchDown {
-    self.isScrubbing = YES;
-}
+- (void)sliderTouchDown { self.isScrubbing = YES; }
 
 - (void)sliderTouchUp {
     self.isScrubbing = NO;
     if ([self.delegate respondsToSelector:@selector(islandPillDidSeekToFraction:)]) {
         [self.delegate islandPillDidSeekToFraction:self.progressSlider.value];
+    }
+}
+
+- (void)handleVolumePan:(UIPanGestureRecognizer *)gr {
+    CGPoint loc = [gr locationInView:self.volumeProgressView];
+    CGFloat w = MAX(1.0, CGRectGetWidth(self.volumeProgressView.bounds));
+    float frac = (float)MAX(0.0, MIN(1.0, loc.x / w));
+    [self configureVolume:frac muted:(frac <= 0.005f)];
+    if ([self.delegate respondsToSelector:@selector(islandPillDidDragVolumeTo:)]) {
+        [self.delegate islandPillDidDragVolumeTo:frac];
+    }
+}
+
+- (void)handleBrightnessPan:(UIPanGestureRecognizer *)gr {
+    CGPoint loc = [gr locationInView:self.brightnessProgressView];
+    CGFloat w = MAX(1.0, CGRectGetWidth(self.brightnessProgressView.bounds));
+    float frac = (float)MAX(0.0, MIN(1.0, loc.x / w));
+    [self configureBrightness:frac];
+    if ([self.delegate respondsToSelector:@selector(islandPillDidDragBrightnessTo:)]) {
+        [self.delegate islandPillDidDragBrightnessTo:frac];
+    }
+}
+
+- (void)flashlightViewDidChangeLevel:(NSUInteger)level {
+    if ([self.delegate respondsToSelector:@selector(islandPillDidChangeFlashlightLevel:)]) {
+        [self.delegate islandPillDidChangeFlashlightLevel:level];
+    }
+}
+
+- (void)flashlightViewDidTogglePower {
+    if ([self.delegate respondsToSelector:@selector(islandPillDidToggleFlashlight)]) {
+        [self.delegate islandPillDidToggleFlashlight];
+    }
+}
+
+- (void)handleTimerPresetTap:(UIButton *)sender {
+    if ([self.delegate respondsToSelector:@selector(islandPillDidStartQuickTimerSeconds:)]) {
+        [self.delegate islandPillDidStartQuickTimerSeconds:(NSTimeInterval)sender.tag];
+    }
+}
+
+- (void)handleTimerPauseTap {
+    if ([self.delegate respondsToSelector:@selector(islandPillDidToggleTimerPause)]) {
+        [self.delegate islandPillDidToggleTimerPause];
+    }
+}
+
+- (void)handleTimerCancelTap {
+    if ([self.delegate respondsToSelector:@selector(islandPillDidCancelTimer)]) {
+        [self.delegate islandPillDidCancelTimer];
+    }
+}
+
+- (void)handleQuickActionTap:(UIButton *)sender {
+    if ([self.delegate respondsToSelector:@selector(islandPillDidTriggerQuickAction:)]) {
+        [self.delegate islandPillDidTriggerQuickAction:sender.tag];
     }
 }
 

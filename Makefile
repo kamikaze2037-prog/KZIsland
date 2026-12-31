@@ -12,6 +12,7 @@ KZIsland_FILES = \
 	Sources/KZIslandPrefs.m \
 	Sources/KZIslandAudioVisualizer.m \
 	Sources/KZIslandWindow.m \
+	Sources/KZIslandFlashlightView.m \
 	Sources/KZIslandPillView.m \
 	Sources/KZIslandController.m
 

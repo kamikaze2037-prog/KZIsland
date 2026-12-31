@@ -66,8 +66,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ env.version }}-b${{ github.run_number }}
-          name: KZIsland v${{ env.version }} (RootHide • Build #${{ github.run_number }})
+          tag_name: "v${{ env.version }}-b${{ github.run_number }}"
+          name: "KZIsland v${{ env.version }} (RootHide • Build #${{ github.run_number }})"
           body: |
             Gói `.deb` chuẩn **RootHide** (`iphoneos-arm64e`, gồm cả slice `arm64` cho iPhone 7 iOS 15.8.8 và `arm64e`).
             - Cài đặt qua **Sileo / Zebra / Filza** trên **Dopamine RootHide**.

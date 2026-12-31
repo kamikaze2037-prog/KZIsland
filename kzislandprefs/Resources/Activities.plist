@@ -8,7 +8,70 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>Nhạc đang phát (Now Playing)</string>
+			<string>Đèn pin &amp; HUD (iOS 26)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>flashlightBeamCardEnabled</string>
+			<key>label</key>
+			<string>Thẻ chùm sáng Đèn pin (vuốt chỉnh sáng)</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>volumeHUDEnabled</string>
+			<key>label</key>
+			<string>Volume HUD trên đảo (vuốt chỉnh được)</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>hideStockVolumeHUD</string>
+			<key>label</key>
+			<string>Ẩn thanh âm lượng mặc định của iOS</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>brightnessHUDEnabled</string>
+			<key>label</key>
+			<string>HUD Độ sáng màn hình</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Nhạc đang phát</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -43,7 +106,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>Âm lượng (Volume HUD)</string>
+			<string>Live Notices &amp; Bảo mật</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -53,32 +116,11 @@
 			<key>defaults</key>
 			<string>com.kz.kzisland</string>
 			<key>key</key>
-			<string>volumeHUDEnabled</string>
+			<string>touchIDNoticeEnabled</string>
 			<key>label</key>
-			<string>Hiện thanh âm lượng trên đảo</string>
+			<string>Hiệu ứng mở khoá Touch ID</string>
 			<key>PostNotification</key>
 			<string>com.kz.kzisland/ReloadPrefs</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>default</key>
-			<true/>
-			<key>defaults</key>
-			<string>com.kz.kzisland</string>
-			<key>key</key>
-			<string>hideStockVolumeHUD</string>
-			<key>label</key>
-			<string>Ẩn thanh âm lượng mặc định của iOS</string>
-			<key>PostNotification</key>
-			<string>com.kz.kzisland/ReloadPrefs</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>Thông báo nhanh (Live Notices)</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -91,6 +133,20 @@
 			<string>chargingNoticeEnabled</string>
 			<key>label</key>
 			<string>Cắm sạc &amp; đầy pin</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>lowBatteryNoticeEnabled</string>
+			<key>label</key>
+			<string>Cảnh báo pin yếu (20% / 10%)</string>
 			<key>PostNotification</key>
 			<string>com.kz.kzisland/ReloadPrefs</string>
 		</dict>
@@ -146,7 +202,7 @@
 			<key>key</key>
 			<string>flashlightNoticeEnabled</string>
 			<key>label</key>
-			<string>Đèn pin (bật / tắt + chấm vàng)</string>
+			<string>Thông báo bật/tắt đèn pin</string>
 			<key>PostNotification</key>
 			<string>com.kz.kzisland/ReloadPrefs</string>
 		</dict>
@@ -161,6 +217,20 @@
 			<string>audioRouteNoticeEnabled</string>
 			<key>label</key>
 			<string>Tai nghe / Bluetooth (AirPods...)</string>
+			<key>PostNotification</key>
+			<string>com.kz.kzisland/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.kz.kzisland</string>
+			<key>key</key>
+			<string>clipboardNoticeEnabled</string>
+			<key>label</key>
+			<string>Thông báo đã sao chép (Clipboard)</string>
 			<key>PostNotification</key>
 			<string>com.kz.kzisland/ReloadPrefs</string>
 		</dict>
@@ -217,7 +287,7 @@
 			<key>cell</key>
 			<string>PSSliderCell</string>
 			<key>default</key>
-			<real>2.4</real>
+			<real>2.3</real>
 			<key>defaults</key>
 			<string>com.kz.kzisland</string>
 			<key>key</key>
@@ -233,6 +303,6 @@
 		</dict>
 	</array>
 	<key>title</key>
-	<string>Hoạt động &amp; Thông báo</string>
+	<string>Tính năng iOS 26 &amp; Thông báo</string>
 </dict>
 </plist>

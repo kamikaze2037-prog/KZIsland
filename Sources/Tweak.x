@@ -33,7 +33,7 @@ static void KZToggleExpandCallback(CFNotificationCenterRef center,
 
 %end
 
-#pragma mark - Lock / Unlock State
+#pragma mark - Lock / Unlock & Touch ID
 
 %hook SBLockScreenManager
 
@@ -99,7 +99,69 @@ static void KZToggleExpandCallback(CFNotificationCenterRef center,
 
 %end
 
-#pragma mark - Volume HUD Suppression (when KZIsland Volume HUD is active)
+#pragma mark - Guaranteed Volume HUD Hooks (iOS 15.8.8)
+
+%hook SBVolumeControl
+
+- (void)increaseVolume {
+    %orig;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.03 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [[KZIslandController sharedInstance] handleHardwareVolumeButtonDelta];
+    });
+}
+
+- (void)decreaseVolume {
+    %orig;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.03 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [[KZIslandController sharedInstance] handleHardwareVolumeButtonDelta];
+    });
+}
+
+- (void)setActiveCategoryVolume:(float)volume {
+    %orig;
+    [[KZIslandController sharedInstance] handleHardwareVolume:volume];
+}
+
+- (void)_presentVolumeHUDWithVolume:(float)volume mode:(int)mode {
+    [[KZIslandController sharedInstance] handleHardwareVolume:volume];
+    if (![[KZIslandController sharedInstance] shouldSuppressStockVolumeHUD]) {
+        %orig;
+    }
+}
+
+- (void)_presentVolumeHUDWithVolume:(float)volume forCategory:(id)category {
+    [[KZIslandController sharedInstance] handleHardwareVolume:volume];
+    if (![[KZIslandController sharedInstance] shouldSuppressStockVolumeHUD]) {
+        %orig;
+    }
+}
+
+- (void)presentVolumeHUDWithVolume:(float)volume forCategory:(id)category {
+    [[KZIslandController sharedInstance] handleHardwareVolume:volume];
+    if (![[KZIslandController sharedInstance] shouldSuppressStockVolumeHUD]) {
+        %orig;
+    }
+}
+
+%end
+
+%hook SBVolumeHUDCoordinator
+
+- (void)_presentVolumeHUDWithVolume:(float)volume forCategory:(id)category {
+    [[KZIslandController sharedInstance] handleHardwareVolume:volume];
+    if (![[KZIslandController sharedInstance] shouldSuppressStockVolumeHUD]) {
+        %orig;
+    }
+}
+
+- (void)presentVolumeHUDWithVolume:(float)volume forCategory:(id)category {
+    [[KZIslandController sharedInstance] handleHardwareVolume:volume];
+    if (![[KZIslandController sharedInstance] shouldSuppressStockVolumeHUD]) {
+        %orig;
+    }
+}
+
+%end
 
 %hook SBVolumeHUDViewController
 

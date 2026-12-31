@@ -8,9 +8,9 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>KZIsland • Dynamic Notch</string>
+			<string>KZIsland v1.1.0 • iOS 26 Edition</string>
 			<key>footerText</key>
-			<string>Mọi thay đổi áp dụng ngay lập tức. Tối ưu mặc định cho iPhone 7 (iOS 15.8.8 • Dopamine RootHide).</string>
+			<string>Mọi thay đổi áp dụng ngay lập tức. Đã sửa lỗi Volume HUD, chống nhấp nháy nhạc và tối ưu kích thước nhỏ gọn cho iPhone 7 (iOS 15.8.8 • RootHide).</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -39,7 +39,7 @@
 			<key>detail</key>
 			<string>KZIAppearanceController</string>
 			<key>label</key>
-			<string>Giao diện &amp; Vị trí</string>
+			<string>Kiểu hiển thị &amp; Kích thước</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -47,7 +47,7 @@
 			<key>detail</key>
 			<string>KZIActivitiesController</string>
 			<key>label</key>
-			<string>Hoạt động &amp; Thông báo</string>
+			<string>Tính năng iOS 26 &amp; Thông báo</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -55,7 +55,7 @@
 			<key>detail</key>
 			<string>KZIGesturesController</string>
 			<key>label</key>
-			<string>Cử chỉ &amp; Phản hồi rung</string>
+			<string>Cử chỉ &amp; Thao tác nhanh</string>
 		</dict>
 
 		<dict>
@@ -76,7 +76,7 @@
 			<key>cell</key>
 			<string>PSButtonCell</string>
 			<key>label</key>
-			<string>Đặt lại mặc định (iPhone 7)</string>
+			<string>Đặt lại mặc định (iPhone 7 gọn đẹp)</string>
 			<key>action</key>
 			<string>resetDefaults</string>
 		</dict>
@@ -85,7 +85,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>KZIsland v1.0.0 — Mã nguồn mở (Clean-room) bởi KZ.</string>
+			<string>KZIsland v1.1.0 — Liquid Glass, Flashlight Beam, Live Timer, Split Bubble, Volume/Brightness HUD • bởi KZ.</string>
 		</dict>
 	</array>
 	<key>title</key>

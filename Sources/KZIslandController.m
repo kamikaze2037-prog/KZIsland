@@ -5,6 +5,7 @@
 #import "KZIslandPillView.h"
 #import <dlfcn.h>
 #import <objc/message.h>
+#import <AudioToolbox/AudioToolbox.h>
 
 typedef void (*KZMRRegisterFn)(dispatch_queue_t);
 typedef void (*KZMRGetInfoFn)(dispatch_queue_t, void (^)(CFDictionaryRef));
@@ -32,9 +33,20 @@ static void KZLoadMediaRemote(void) {
 static NSString *KZFormatCallTime(NSTimeInterval seconds) {
     if (!isfinite(seconds) || seconds < 0) seconds = 0;
     NSInteger s = (NSInteger)floor(seconds);
-    NSInteger mins = s / 60;
-    NSInteger secs = s % 60;
-    return [NSString stringWithFormat:@"%02ld:%02ld", (long)mins, (long)secs];
+    return [NSString stringWithFormat:@"%02ld:%02ld", (long)(s / 60), (long)(s % 60)];
+}
+
+static AVSystemController *KZSharedAVSystemController(void) {
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        dlopen("/System/Library/PrivateFrameworks/MediaExperience.framework/MediaExperience", RTLD_LAZY);
+        dlopen("/System/Library/PrivateFrameworks/Celestial.framework/Celestial", RTLD_LAZY);
+    });
+    Class cls = NSClassFromString(@"AVSystemController");
+    if (cls && [cls respondsToSelector:@selector(sharedAVSystemController)]) {
+        return (AVSystemController *)[cls sharedAVSystemController];
+    }
+    return nil;
 }
 
 @interface KZIslandController () <KZIslandPillViewDelegate>
@@ -44,12 +56,16 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
 @property (nonatomic, strong) UIButton *dismissBackdrop;
 @property (nonatomic, strong) KZIslandPillView *pillView;
 
+// Iconic iOS Dynamic Island Split Bubble for simultaneous secondary live activity
+@property (nonatomic, strong) UIButton *splitBubbleButton;
+@property (nonatomic, assign) NSInteger splitBubbleKind; // 0=none, 1=flash, 2=timer, 3=rec
+
 @property (nonatomic, strong) NSTimer *tickTimer;
 @property (nonatomic, strong) NSTimer *noticeDismissTimer;
 @property (nonatomic, strong) NSDateFormatter *clockFormatter;
 
 @property (nonatomic, assign) BOOL started;
-@property (nonatomic, assign) BOOL isExpanded;
+@property (nonatomic, assign) KZIslandMode overlayCardMode; // Idle = none; ExpandedMusic / FlashlightCard / TimerExpanded / QuickActions
 @property (nonatomic, assign) BOOL isTempDismissed;
 @property (nonatomic, assign) BOOL isLocked;
 @property (nonatomic, assign) BOOL isLandscape;
@@ -62,20 +78,34 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
 @property (nonatomic, assign) NSTimeInterval mediaDuration;
 @property (nonatomic, assign) NSTimeInterval mediaBaseElapsed;
 @property (nonatomic, strong) NSDate *mediaTimestamp;
+@property (nonatomic, copy) NSString *currentAudioRouteName;
+@property (nonatomic, assign) NSTimeInterval lastMediaTapTime;
 
 @property (nonatomic, assign) UIDeviceBatteryState lastBatteryState;
+@property (nonatomic, assign) NSInteger lastBatteryWarningLevel;
 @property (nonatomic, assign) BOOL lastLowPowerMode;
-@property (nonatomic, assign) BOOL flashlightOn;
+@property (nonatomic, assign) BOOL lastMuted;
+@property (nonatomic, assign) NSUInteger flashlightLevel;
 @property (nonatomic, assign) BOOL screenRecording;
 @property (nonatomic, assign) BOOL hasActiveCall;
 @property (nonatomic, copy) NSString *activeCallName;
 @property (nonatomic, assign) NSTimeInterval activeCallDuration;
+
+// Built-in Live Timer
+@property (nonatomic, assign) BOOL timerRunning;
+@property (nonatomic, assign) BOOL timerPaused;
+@property (nonatomic, assign) NSTimeInterval timerTotal;
+@property (nonatomic, assign) NSTimeInterval timerRemaining;
 
 @property (nonatomic, assign) BOOL showingTransient;
 @property (nonatomic, assign) KZIslandMode transientMode;
 @property (nonatomic, copy) NSString *lastNotifBundleID;
 @property (nonatomic, assign) float lastVolume;
 @property (nonatomic, assign) BOOL hasRecordedVolume;
+@property (nonatomic, assign) float lastBrightness;
+@property (nonatomic, assign) BOOL hasRecordedBrightness;
+@property (nonatomic, assign) NSInteger lastPasteboardCount;
+@property (nonatomic, assign) BOOL volumeKVOAdded;
 
 @end
 
@@ -96,7 +126,9 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
         _clockFormatter = [[NSDateFormatter alloc] init];
         _clockFormatter.dateFormat = @"HH:mm";
         _lastBatteryState = UIDeviceBatteryStateUnknown;
+        _lastBatteryWarningLevel = 100;
         _lastVolume = 0.5f;
+        _overlayCardMode = KZIslandModeIdle;
     }
     return self;
 }
@@ -113,6 +145,7 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
         [self registerObservers];
         [self refreshSystemStates];
         [self updateClock];
+        [self refreshAudioRouteName];
         [self refreshMediaInfo];
         [self updatePresentationAnimated:NO];
         [self startTickTimer];
@@ -126,9 +159,7 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
             if ([scene isKindOfClass:[UIWindowScene class]]) {
                 UIWindowScene *ws = (UIWindowScene *)scene;
                 if (!fallback) fallback = ws;
-                if (ws.activationState == UISceneActivationStateForegroundActive) {
-                    return ws;
-                }
+                if (ws.activationState == UISceneActivationStateForegroundActive) return ws;
             }
         }
         return fallback;
@@ -138,11 +169,8 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
 
 - (void)setupWindow {
     UIWindowScene *scene = [self findActiveWindowScene];
-    if (scene) {
-        self.window = [[KZIslandWindow alloc] initWithWindowScene:scene];
-    } else {
-        self.window = [[KZIslandWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
-    }
+    self.window = scene ? [[KZIslandWindow alloc] initWithWindowScene:scene]
+                        : [[KZIslandWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
 
     self.window.frame = [UIScreen mainScreen].bounds;
     self.window.backgroundColor = [UIColor clearColor];
@@ -160,9 +188,18 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
     [self.dismissBackdrop addTarget:self action:@selector(handleBackdropTap) forControlEvents:UIControlEventTouchUpInside];
     [self.rootVC.view addSubview:self.dismissBackdrop];
 
-    self.pillView = [[KZIslandPillView alloc] initWithFrame:CGRectMake(127.5, 4.0, 120.0, 28.0)];
+    self.pillView = [[KZIslandPillView alloc] initWithFrame:CGRectMake(139.5, 2.0, 96.0, 22.0)];
     self.pillView.delegate = self;
     [self.rootVC.view addSubview:self.pillView];
+
+    self.splitBubbleButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.splitBubbleButton.backgroundColor = [UIColor colorWithWhite:0.05 alpha:0.92];
+    self.splitBubbleButton.layer.borderWidth = 0.7;
+    self.splitBubbleButton.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.20].CGColor;
+    self.splitBubbleButton.clipsToBounds = YES;
+    self.splitBubbleButton.hidden = YES;
+    [self.splitBubbleButton addTarget:self action:@selector(handleSplitBubbleTap) forControlEvents:UIControlEventTouchUpInside];
+    [self.rootVC.view addSubview:self.splitBubbleButton];
 
     self.window.interactiveView = self.pillView;
     self.window.hidden = NO;
@@ -197,9 +234,7 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
 
 - (void)registerObservers {
     KZLoadMediaRemote();
-    if (fn_MRRegister) {
-        fn_MRRegister(dispatch_get_main_queue());
-    }
+    if (fn_MRRegister) fn_MRRegister(dispatch_get_main_queue());
 
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
 
@@ -214,6 +249,8 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
     self.lastBatteryState = [UIDevice currentDevice].batteryState;
     [nc addObserver:self selector:@selector(handleBatteryStateChanged)
                name:UIDeviceBatteryStateDidChangeNotification object:nil];
+    [nc addObserver:self selector:@selector(handleBatteryLevelChanged)
+               name:UIDeviceBatteryLevelDidChangeNotification object:nil];
 
     self.lastLowPowerMode = [NSProcessInfo processInfo].lowPowerModeEnabled;
     [nc addObserver:self selector:@selector(handleLowPowerModeChanged)
@@ -225,8 +262,37 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
     [nc addObserver:self selector:@selector(handleScreenCaptureChanged)
                name:UIScreenCapturedDidChangeNotification object:nil];
 
-    [nc addObserver:self selector:@selector(handleVolumeChanged:)
+    // CRITICAL FIX for Volume HUD on iOS 15.8.8:
+    // 1) Explicitly subscribe on AVSystemController
+    AVSystemController *avsc = KZSharedAVSystemController();
+    if (avsc && [avsc respondsToSelector:@selector(setAttribute:forKey:error:)]) {
+        NSArray *attrs = @[@"AVSystemController_SystemVolumeDidChangeNotification"];
+        [avsc setAttribute:attrs forKey:@"AVSystemController_SubscribeToNotificationsAttribute" error:nil];
+    }
+    [nc addObserver:self selector:@selector(handleVolumeNotification:)
                name:@"AVSystemController_SystemVolumeDidChangeNotification" object:nil];
+
+    // 2) Public KVO fallback on AVAudioSession outputVolume
+    if (!self.volumeKVOAdded) {
+        self.volumeKVOAdded = YES;
+        @try {
+            [[AVAudioSession sharedInstance] addObserver:self
+                                              forKeyPath:@"outputVolume"
+                                                 options:NSKeyValueObservingOptionNew
+                                                 context:nil];
+        } @catch (__unused NSException *e) {}
+    }
+
+    // Brightness HUD
+    self.lastBrightness = (float)[UIScreen mainScreen].brightness;
+    self.hasRecordedBrightness = YES;
+    [nc addObserver:self selector:@selector(handleBrightnessDidChange)
+               name:UIScreenBrightnessDidChangeNotification object:nil];
+
+    // Clipboard Toast
+    self.lastPasteboardCount = [UIPasteboard generalPasteboard].changeCount;
+    [nc addObserver:self selector:@selector(handlePasteboardChanged)
+               name:UIPasteboardChangedNotification object:nil];
 
     [nc addObserver:self selector:@selector(handleOrientationChanged)
                name:UIApplicationDidChangeStatusBarOrientationNotification object:nil];
@@ -237,10 +303,22 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
     [self checkOrientation];
 }
 
+- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    if ([keyPath isEqualToString:@"outputVolume"]) {
+        NSNumber *val = change[NSKeyValueChangeNewKey];
+        if (val) {
+            [self handleHardwareVolume:val.floatValue];
+        }
+        return;
+    }
+    [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+}
+
 - (void)refreshSystemStates {
     self.screenRecording = [UIScreen mainScreen].isCaptured;
-    self.flashlightOn = [self currentFlashlightLevel] > 0;
-    [self.pillView updateIndicatorsWithFlashlightOn:self.flashlightOn recording:self.screenRecording];
+    self.flashlightLevel = [self currentFlashlightLevel];
+    [self.pillView updateIndicatorsWithFlashlightOn:(self.flashlightLevel > 0) recording:self.screenRecording];
+    [self.pillView configureFlashlightLevel:self.flashlightLevel animated:NO];
     [self checkActiveCall];
 }
 
@@ -257,15 +335,33 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
     [self updateClock];
     [self checkActiveCall];
 
+    if (self.timerRunning && !self.timerPaused) {
+        self.timerRemaining = MAX(0.0, self.timerRemaining - 1.0);
+        [self.pillView configureTimerRemaining:self.timerRemaining total:self.timerTotal paused:NO];
+        if (self.timerRemaining <= 0.0) {
+            self.timerRunning = NO;
+            self.timerPaused = NO;
+            [self triggerHapticMedium];
+            AudioServicesPlaySystemSound(1005);
+            [self showNoticeSymbol:@"timer" color:[UIColor systemOrangeColor] title:@"Hết giờ!" subtitle:@"Xong"];
+            if (self.overlayCardMode == KZIslandModeTimerExpanded) {
+                self.overlayCardMode = KZIslandModeIdle;
+            }
+            [self updatePresentationAnimated:YES];
+        }
+    }
+
     if (self.isPlaying && !self.isLocked && self.mediaDuration > 0.5) {
-        NSTimeInterval elapsed = [self currentEstimatedElapsed];
-        [self.pillView updateProgressElapsed:elapsed duration:self.mediaDuration];
+        [self.pillView updateProgressElapsed:[self currentEstimatedElapsed] duration:self.mediaDuration];
     }
 }
 
 - (void)updateClock {
     NSString *now = [self.clockFormatter stringFromDate:[NSDate date]];
-    [self.pillView updateClockText:now];
+    UIDevice *dev = [UIDevice currentDevice];
+    NSInteger pct = (dev.batteryLevel >= 0) ? (NSInteger)llroundf(dev.batteryLevel * 100.0f) : -1;
+    BOOL charging = (dev.batteryState == UIDeviceBatteryStateCharging || dev.batteryState == UIDeviceBatteryStateFull);
+    [self.pillView updateClockText:now batteryPercent:pct charging:charging];
 }
 
 #pragma mark - Preferences
@@ -275,6 +371,7 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
         [[KZIslandPrefs sharedPrefs] reload];
         self.isTempDismissed = NO;
         [self.pillView applyPreferencesAnimated:YES];
+        [self updateClock];
         [self refreshMediaInfo];
         [self updatePresentationAnimated:YES];
     });
@@ -282,22 +379,63 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
 
 #pragma mark - Target Mode & Layout
 
+- (BOOL)isExpandedCardMode:(KZIslandMode)mode {
+    return mode == KZIslandModeExpandedMusic
+        || mode == KZIslandModeFlashlightCard
+        || mode == KZIslandModeTimerExpanded
+        || mode == KZIslandModeQuickActions;
+}
+
 - (KZIslandMode)resolvedTargetMode {
     KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
 
-    if (self.showingTransient) {
-        return self.transientMode;
+    if (self.showingTransient) return self.transientMode;
+    if ([self isExpandedCardMode:self.overlayCardMode]) {
+        if (self.overlayCardMode == KZIslandModeExpandedMusic && (!p.nowPlayingEnabled || !self.hasMedia)) {
+            return KZIslandModeIdle;
+        }
+        return self.overlayCardMode;
     }
-    if (self.isExpanded && p.nowPlayingEnabled && self.hasMedia) {
-        return KZIslandModeExpandedMusic;
-    }
-    if (p.callIndicatorEnabled && self.hasActiveCall) {
-        return KZIslandModeActiveCall;
-    }
-    if (p.nowPlayingEnabled && self.hasMedia && self.isPlaying) {
-        return KZIslandModeCompactMusic;
-    }
+    if (p.callIndicatorEnabled && self.hasActiveCall) return KZIslandModeActiveCall;
+    if (self.timerRunning) return KZIslandModeTimerCompact;
+    if (p.nowPlayingEnabled && self.hasMedia && self.isPlaying) return KZIslandModeCompactMusic;
     return KZIslandModeIdle;
+}
+
+- (void)updateSplitBubbleForPrimaryMode:(KZIslandMode)mode targetFrame:(CGRect)pillFrame {
+    KZIslandPrefs *p = [KZIslandPrefs sharedPrefs];
+    if (!p.splitBubbleEnabled || self.showingTransient || [self isExpandedCardMode:mode]) {
+        self.splitBubbleButton.hidden = YES;
+        self.splitBubbleKind = 0;
+        return;
+    }
+
+    NSInteger kind = 0;
+    NSString *sym = nil;
+    UIColor *tint = nil;
+
+    if (mode == KZIslandModeCompactMusic) {
+        if (self.screenRecording) { kind = 3; sym = @"record.circle.fill"; tint = [UIColor systemRedColor]; }
+        else if (self.timerRunning) { kind = 2; sym = @"timer"; tint = [UIColor systemOrangeColor]; }
+        else if (self.flashlightLevel > 0) { kind = 1; sym = @"flashlight.on.fill"; tint = [UIColor colorWithRed:1.0 green:0.86 blue:0.35 alpha:1.0]; }
+    } else if (mode == KZIslandModeTimerCompact && self.flashlightLevel > 0) {
+        kind = 1; sym = @"flashlight.on.fill"; tint = [UIColor colorWithRed:1.0 green:0.86 blue:0.35 alpha:1.0];
+    }
+
+    if (kind == 0) {
+        self.splitBubbleButton.hidden = YES;
+        self.splitBubbleKind = 0;
+        return;
+    }
+
+    self.splitBubbleKind = kind;
+    CGFloat d = CGRectGetHeight(pillFrame);
+    self.splitBubbleButton.frame = CGRectMake(CGRectGetMaxX(pillFrame) + 6.0, CGRectGetMinY(pillFrame), d, d);
+    self.splitBubbleButton.layer.cornerRadius = d * 0.5;
+    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:MAX(10.0, d * 0.44) weight:UIImageSymbolWeightSemibold];
+    [self.splitBubbleButton setImage:[UIImage systemImageNamed:sym withConfiguration:cfg] forState:UIControlStateNormal];
+    self.splitBubbleButton.tintColor = tint;
+    self.splitBubbleButton.hidden = NO;
 }
 
 - (void)updatePresentationAnimated:(BOOL)animated {
@@ -309,8 +447,9 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
                             || (self.isLandscape && p.hideInLandscape);
 
     if (shouldHideWindow) {
-        self.isExpanded = NO;
+        self.overlayCardMode = KZIslandModeIdle;
         self.dismissBackdrop.hidden = YES;
+        self.splitBubbleButton.hidden = YES;
         self.window.interactiveView = self.pillView;
         self.window.hidden = YES;
         return;
@@ -318,49 +457,61 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
 
     self.window.hidden = NO;
     CGRect bounds = self.rootVC.view.bounds;
-    if (CGRectGetWidth(bounds) < 10.0) {
-        bounds = [UIScreen mainScreen].bounds;
-    }
+    if (CGRectGetWidth(bounds) < 10.0) bounds = [UIScreen mainScreen].bounds;
 
     KZIslandMode mode = [self resolvedTargetMode];
     CGSize size = [self.pillView desiredSizeForMode:mode containerWidth:CGRectGetWidth(bounds)];
 
     CGFloat x = (CGRectGetWidth(bounds) - size.width) * 0.5 + p.offsetX;
-    CGFloat minX = 6.0;
-    CGFloat maxX = CGRectGetWidth(bounds) - size.width - 6.0;
-    x = MAX(minX, MIN(maxX, x));
-
-    CGFloat y = p.offsetY;
-    CGRect targetFrame = CGRectMake(x, y, size.width, size.height);
+    x = MAX(6.0, MIN(CGRectGetWidth(bounds) - size.width - 6.0, x));
+    CGRect targetFrame = CGRectMake(x, p.offsetY, size.width, size.height);
 
     BOOL hideIdle = (mode == KZIslandModeIdle && (p.idleStyle == KZIslandIdleStyleAutoHide || self.isTempDismissed));
     CGFloat targetAlpha = hideIdle ? 0.0 : 1.0;
 
-    // Manage touch capture backdrop
-    if (mode == KZIslandModeExpandedMusic) {
+    BOOL expanded = [self isExpandedCardMode:mode];
+    if (expanded) {
         self.dismissBackdrop.hidden = NO;
         self.window.interactiveView = self.rootVC.view;
+        self.window.secondaryInteractiveView = nil;
     } else {
         self.dismissBackdrop.hidden = YES;
         self.window.interactiveView = self.pillView;
+        self.window.secondaryInteractiveView = (self.splitBubbleKind != 0) ? self.splitBubbleButton : nil;
+    }
+
+    if (mode == KZIslandModeQuickActions) {
+        [self.pillView updateQuickActionStatesFlashlight:(self.flashlightLevel > 0)
+                                                   muted:self.lastMuted
+                                            timerRunning:self.timerRunning];
     }
 
     [self.pillView transitionToMode:mode animated:animated];
 
+    // If frame and alpha are already identical, skip redundant spring animation (prevents flicker!)
+    BOOL frameMatches = CGRectEqualToRect(CGRectIntegral(self.pillView.frame), CGRectIntegral(targetFrame));
+    BOOL alphaMatches = fabsf((float)(self.pillView.alpha - targetAlpha)) < 0.01f;
+    if (frameMatches && alphaMatches) {
+        [self updateSplitBubbleForPrimaryMode:mode targetFrame:targetFrame];
+        return;
+    }
+
     if (animated) {
-        [UIView animateWithDuration:0.46
+        [UIView animateWithDuration:0.42
                               delay:0.0
-             usingSpringWithDamping:0.78
-              initialSpringVelocity:0.65
+             usingSpringWithDamping:0.80
+              initialSpringVelocity:0.60
                             options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState
                          animations:^{
             self.pillView.frame = targetFrame;
             self.pillView.alpha = targetAlpha;
+            [self updateSplitBubbleForPrimaryMode:mode targetFrame:targetFrame];
             [self.pillView layoutIfNeeded];
         } completion:nil];
     } else {
         self.pillView.frame = targetFrame;
         self.pillView.alpha = targetAlpha;
+        [self updateSplitBubbleForPrimaryMode:mode targetFrame:targetFrame];
         [self.pillView layoutIfNeeded];
     }
 }
@@ -373,7 +524,6 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
     if (self.isLandscape && [KZIslandPrefs sharedPrefs].hideInLandscape) return;
 
     self.isTempDismissed = NO;
-    self.isExpanded = NO;
     self.showingTransient = YES;
     self.transientMode = mode;
 
@@ -401,12 +551,29 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
     });
 }
 
-#pragma mark - MediaRemote Integration
+#pragma mark - MediaRemote Integration (Anti-Flicker)
 
 - (void)handleMediaInfoDidChange {
+    // Ignore bounce right after tapping Play/Pause to avoid flickering
+    if (CACurrentMediaTime() - self.lastMediaTapTime < 0.25) {
+        return;
+    }
     dispatch_async(dispatch_get_main_queue(), ^{
         [self refreshMediaInfo];
     });
+}
+
+- (void)refreshAudioRouteName {
+    AVAudioSessionPortDescription *outPort = [AVAudioSession sharedInstance].currentRoute.outputs.firstObject;
+    if (!outPort) {
+        self.currentAudioRouteName = @"";
+        return;
+    }
+    if ([outPort.portType isEqualToString:AVAudioSessionPortBuiltInSpeaker]) {
+        self.currentAudioRouteName = @"";
+    } else {
+        self.currentAudioRouteName = outPort.portName ?: @"";
+    }
 }
 
 - (void)refreshMediaInfo {
@@ -428,25 +595,25 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
             self.mediaTitle = nil;
             self.mediaArtist = nil;
             self.mediaArtwork = nil;
-            self.isExpanded = NO;
+            if (self.overlayCardMode == KZIslandModeExpandedMusic) {
+                self.overlayCardMode = KZIslandModeIdle;
+            }
             [self updatePresentationAnimated:YES];
             return;
         }
 
-        NSString *title = info[@"kMRMediaRemoteNowPlayingInfoTitle"];
-        NSString *artist = info[@"kMRMediaRemoteNowPlayingInfoArtist"];
+        self.mediaTitle = info[@"kMRMediaRemoteNowPlayingInfoTitle"];
+        self.mediaArtist = info[@"kMRMediaRemoteNowPlayingInfoArtist"];
         NSData *artData = info[@"kMRMediaRemoteNowPlayingInfoArtworkData"];
         NSNumber *durationNum = info[@"kMRMediaRemoteNowPlayingInfoDuration"];
         NSNumber *elapsedNum = info[@"kMRMediaRemoteNowPlayingInfoElapsedTime"];
         NSDate *timestamp = info[@"kMRMediaRemoteNowPlayingInfoTimestamp"];
         NSNumber *rateNum = info[@"kMRMediaRemoteNowPlayingInfoPlaybackRate"];
 
-        self.mediaTitle = title;
-        self.mediaArtist = artist;
         self.mediaDuration = durationNum ? durationNum.doubleValue : 0.0;
         self.mediaBaseElapsed = elapsedNum ? elapsedNum.doubleValue : 0.0;
         self.mediaTimestamp = timestamp ?: [NSDate date];
-        self.hasMedia = (title.length > 0 || artist.length > 0 || artData != nil);
+        self.hasMedia = (self.mediaTitle.length > 0 || self.mediaArtist.length > 0 || artData != nil);
 
         if (artData && artData.length > 0) {
             UIImage *img = [UIImage imageWithData:artData];
@@ -455,9 +622,7 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
             self.mediaArtwork = nil;
         }
 
-        if (rateNum) {
-            self.isPlaying = (rateNum.doubleValue > 0.01);
-        }
+        if (rateNum) self.isPlaying = (rateNum.doubleValue > 0.01);
 
         if (fn_MRGetPlaying) {
             fn_MRGetPlaying(dispatch_get_main_queue(), ^(Boolean playing) {
@@ -473,7 +638,7 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
 - (void)refreshMediaFallbackFromSB {
     Class cls = NSClassFromString(@"SBMediaController");
     if (!cls) return;
-    id mc = [cls sharedInstance];
+    SBMediaController *mc = (SBMediaController *)[cls sharedInstance];
     if (!mc) return;
     self.hasMedia = [mc respondsToSelector:@selector(hasTrack)] ? [mc hasTrack] : NO;
     self.isPlaying = [mc respondsToSelector:@selector(isPlaying)] ? [mc isPlaying] : NO;
@@ -485,35 +650,86 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
     if (self.isPlaying && self.mediaTimestamp) {
         base += MAX(0.0, [[NSDate date] timeIntervalSinceDate:self.mediaTimestamp]);
     }
-    if (self.mediaDuration > 0.5) {
-        return MIN(self.mediaDuration, MAX(0.0, base));
-    }
+    if (self.mediaDuration > 0.5) return MIN(self.mediaDuration, MAX(0.0, base));
     return MAX(0.0, base);
 }
 
 - (void)applyMediaToPill {
-    if (self.isPlaying) {
-        self.isTempDismissed = NO;
-    }
+    if (self.isPlaying) self.isTempDismissed = NO;
     [self.pillView updateMediaTitle:self.mediaTitle
                              artist:self.mediaArtist
                             artwork:self.mediaArtwork
                           isPlaying:self.isPlaying
                             elapsed:[self currentEstimatedElapsed]
-                           duration:self.mediaDuration];
+                           duration:self.mediaDuration
+                          routeName:self.currentAudioRouteName];
     if (!self.showingTransient) {
         [self updatePresentationAnimated:YES];
     }
 }
 
+#pragma mark - Volume & Brightness HUD (3-Layer Bulletproof Fix)
+
+- (void)handleVolumeNotification:(NSNotification *)note {
+    NSDictionary *ui = note.userInfo;
+    if (!ui) return;
+    NSString *reason = ui[@"AVSystemController_AudioVolumeChangeReasonNotificationParameter"];
+    if (reason && [reason isEqualToString:@"RouteChange"]) return;
+    NSNumber *volNum = ui[@"AVSystemController_AudioVolumeNotificationParameter"];
+    if (volNum) {
+        [self handleHardwareVolume:volNum.floatValue];
+    }
+}
+
+- (void)handleHardwareVolumeButtonDelta {
+    float vol = [self queryCurrentSystemVolume];
+    [self handleHardwareVolume:vol];
+}
+
+- (float)queryCurrentSystemVolume {
+    float v = -1.0f;
+    AVSystemController *avsc = KZSharedAVSystemController();
+    if (avsc && [avsc respondsToSelector:@selector(getVolume:forCategory:)]) {
+        if ([avsc getVolume:&v forCategory:@"Audio/Video"] && v >= 0.0f) return v;
+    }
+    return [AVAudioSession sharedInstance].outputVolume;
+}
+
+- (void)handleHardwareVolume:(float)volume {
+    float clamped = MAX(0.0f, MIN(1.0f, volume));
+    self.hasRecordedVolume = YES;
+    self.lastVolume = clamped;
+
+    if (![KZIslandPrefs sharedPrefs].volumeHUDEnabled) return;
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self.pillView configureVolume:clamped muted:(clamped <= 0.005f)];
+        [self showTransientMode:KZIslandModeVolumeHUD duration:1.9];
+    });
+}
+
+- (void)handleBrightnessDidChange {
+    float b = (float)[UIScreen mainScreen].brightness;
+    if (self.hasRecordedBrightness && fabsf(b - self.lastBrightness) < 0.01f) return;
+    self.lastBrightness = b;
+    self.hasRecordedBrightness = YES;
+
+    if (![KZIslandPrefs sharedPrefs].brightnessHUDEnabled) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self.pillView configureBrightness:b];
+        [self showTransientMode:KZIslandModeBrightnessHUD duration:1.6];
+    });
+}
+
 #pragma mark - System Event Handlers
 
 - (void)handleBatteryStateChanged {
-    if (![KZIslandPrefs sharedPrefs].chargingNoticeEnabled) return;
     UIDevice *dev = [UIDevice currentDevice];
     UIDeviceBatteryState state = dev.batteryState;
     if (state == self.lastBatteryState) return;
     self.lastBatteryState = state;
+    [self updateClock];
+    if (![KZIslandPrefs sharedPrefs].chargingNoticeEnabled) return;
 
     int pct = (int)llroundf(MAX(0.0f, dev.batteryLevel) * 100.0f);
     NSString *pctText = (dev.batteryLevel >= 0) ? [NSString stringWithFormat:@"%d%%", pct] : @"";
@@ -526,74 +742,107 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
     }
 }
 
+- (void)handleBatteryLevelChanged {
+    [self updateClock];
+    if (![KZIslandPrefs sharedPrefs].lowBatteryNoticeEnabled) return;
+    UIDevice *dev = [UIDevice currentDevice];
+    if (dev.batteryState == UIDeviceBatteryStateCharging || dev.batteryLevel < 0) return;
+
+    int pct = (int)llroundf(dev.batteryLevel * 100.0f);
+    if ((pct == 20 || pct == 10) && pct < self.lastBatteryWarningLevel) {
+        self.lastBatteryWarningLevel = pct;
+        [self showNoticeSymbol:@"battery.0" color:[UIColor systemRedColor] title:@"Pin yếu" subtitle:[NSString stringWithFormat:@"%d%%", pct]];
+    } else if (pct > 25) {
+        self.lastBatteryWarningLevel = 100;
+    }
+}
+
 - (void)handleLowPowerModeChanged {
     BOOL enabled = [NSProcessInfo processInfo].lowPowerModeEnabled;
     if (enabled == self.lastLowPowerMode) return;
     self.lastLowPowerMode = enabled;
     if (![KZIslandPrefs sharedPrefs].lowPowerNoticeEnabled) return;
 
-    if (enabled) {
-        [self showNoticeSymbol:@"battery.25" color:[UIColor systemYellowColor] title:@"Nguồn điện thấp" subtitle:@"Bật"];
-    } else {
-        [self showNoticeSymbol:@"battery.75" color:[UIColor systemGreenColor] title:@"Nguồn điện thấp" subtitle:@"Tắt"];
-    }
+    [self showNoticeSymbol:(enabled ? @"battery.25" : @"battery.75")
+                     color:(enabled ? [UIColor systemYellowColor] : [UIColor systemGreenColor])
+                     title:@"Nguồn điện thấp"
+                  subtitle:(enabled ? @"Bật" : @"Tắt")];
 }
 
 - (void)handleRingerMuted:(BOOL)muted {
+    self.lastMuted = muted;
     dispatch_async(dispatch_get_main_queue(), ^{
         if (![KZIslandPrefs sharedPrefs].ringerNoticeEnabled) return;
         [self triggerHapticLight];
-        if (muted) {
-            [self showNoticeSymbol:@"bell.slash.fill" color:[UIColor systemRedColor] title:@"Im lặng" subtitle:@"Bật"];
-        } else {
-            [self showNoticeSymbol:@"bell.fill" color:[UIColor whiteColor] title:@"Chuông" subtitle:@"Bật"];
-        }
+        [self showNoticeSymbol:(muted ? @"bell.slash.fill" : @"bell.fill")
+                         color:(muted ? [UIColor systemRedColor] : [UIColor whiteColor])
+                         title:(muted ? @"Im lặng" : @"Chuông")
+                      subtitle:@"Bật"];
     });
 }
 
 - (void)handleAirplaneModeChanged:(BOOL)enabled {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (![KZIslandPrefs sharedPrefs].airplaneNoticeEnabled) return;
-        if (enabled) {
-            [self showNoticeSymbol:@"airplane" color:[UIColor systemOrangeColor] title:@"Chế độ máy bay" subtitle:@"Bật"];
-        } else {
-            [self showNoticeSymbol:@"airplane" color:[UIColor colorWithWhite:0.8 alpha:1.0] title:@"Chế độ máy bay" subtitle:@"Tắt"];
-        }
+        [self showNoticeSymbol:@"airplane"
+                         color:(enabled ? [UIColor systemOrangeColor] : [UIColor colorWithWhite:0.8 alpha:1.0])
+                         title:@"Chế độ máy bay"
+                      subtitle:(enabled ? @"Bật" : @"Tắt")];
+    });
+}
+
+- (void)handleFocusChanged:(BOOL)enabled {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (![KZIslandPrefs sharedPrefs].focusNoticeEnabled) return;
+        [self showNoticeSymbol:(enabled ? @"moon.fill" : @"moon")
+                         color:(enabled ? [UIColor systemIndigoColor] : [UIColor colorWithWhite:0.78 alpha:1.0])
+                         title:@"Tập trung"
+                      subtitle:(enabled ? @"Bật" : @"Tắt")];
     });
 }
 
 - (void)handleFlashlightLevelChanged:(NSUInteger)level {
     dispatch_async(dispatch_get_main_queue(), ^{
-        BOOL on = (level > 0);
-        if (on == self.flashlightOn) return;
-        self.flashlightOn = on;
-        [self.pillView updateIndicatorsWithFlashlightOn:on recording:self.screenRecording];
-        if (![KZIslandPrefs sharedPrefs].flashlightNoticeEnabled) return;
+        BOOL wasOn = (self.flashlightLevel > 0);
+        BOOL nowOn = (level > 0);
+        if (level == self.flashlightLevel) return;
+        self.flashlightLevel = level;
+        [self.pillView updateIndicatorsWithFlashlightOn:nowOn recording:self.screenRecording];
+        [self.pillView configureFlashlightLevel:level animated:YES];
 
-        if (on) {
-            [self showNoticeSymbol:@"flashlight.on.fill" color:[UIColor colorWithRed:1.0 green:0.85 blue:0.35 alpha:1.0] title:@"Đèn pin" subtitle:@"Bật"];
+        // iOS 26 signature Flashlight Beam Card when turned ON!
+        if (nowOn && !wasOn && [KZIslandPrefs sharedPrefs].flashlightBeamCardEnabled) {
+            self.overlayCardMode = KZIslandModeFlashlightCard;
+            self.showingTransient = NO;
+            [self updatePresentationAnimated:YES];
+            return;
+        }
+        if (!nowOn && self.overlayCardMode == KZIslandModeFlashlightCard) {
+            self.overlayCardMode = KZIslandModeIdle;
+            [self updatePresentationAnimated:YES];
+            return;
+        }
+        if ([KZIslandPrefs sharedPrefs].flashlightNoticeEnabled && (wasOn != nowOn)) {
+            [self showNoticeSymbol:(nowOn ? @"flashlight.on.fill" : @"flashlight.off.fill")
+                             color:(nowOn ? [UIColor colorWithRed:1.0 green:0.86 blue:0.35 alpha:1.0] : [UIColor colorWithWhite:0.78 alpha:1.0])
+                             title:@"Đèn pin"
+                          subtitle:(nowOn ? @"Bật" : @"Tắt")];
         } else {
-            [self showNoticeSymbol:@"flashlight.off.fill" color:[UIColor colorWithWhite:0.78 alpha:1.0] title:@"Đèn pin" subtitle:@"Tắt"];
+            [self updatePresentationAnimated:YES];
         }
     });
 }
 
 - (void)handleAudioRouteChanged:(NSNotification *)note {
+    [self refreshAudioRouteName];
     if (![KZIslandPrefs sharedPrefs].audioRouteNoticeEnabled) return;
     NSNumber *reasonNum = note.userInfo[AVAudioSessionRouteChangeReasonKey];
-    if (!reasonNum) return;
-    AVAudioSessionRouteChangeReason reason = (AVAudioSessionRouteChangeReason)reasonNum.unsignedIntegerValue;
-    if (reason != AVAudioSessionRouteChangeReasonNewDeviceAvailable) return;
+    if (!reasonNum || reasonNum.unsignedIntegerValue != AVAudioSessionRouteChangeReasonNewDeviceAvailable) return;
 
     dispatch_async(dispatch_get_main_queue(), ^{
         AVAudioSessionPortDescription *outPort = [AVAudioSession sharedInstance].currentRoute.outputs.firstObject;
         NSString *name = outPort.portName ?: @"Thiết bị âm thanh";
-        NSString *sym = @"headphones";
-        if ([outPort.portType isEqualToString:AVAudioSessionPortBluetoothA2DP] ||
-            [outPort.portType isEqualToString:AVAudioSessionPortBluetoothHFP] ||
-            [outPort.portType isEqualToString:AVAudioSessionPortBluetoothLE]) {
-            sym = [name.lowercaseString containsString:@"airpod"] ? @"airpodspro" : @"beats.headphones";
-        }
+        NSString *sym = [name.lowercaseString containsString:@"airpod"] ? @"airpodspro" : @"headphones";
         [self showNoticeSymbol:sym color:[UIColor systemCyanColor] title:name subtitle:@"Đã kết nối"];
     });
 }
@@ -602,53 +851,38 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
     dispatch_async(dispatch_get_main_queue(), ^{
         BOOL rec = [UIScreen mainScreen].isCaptured;
         self.screenRecording = rec;
-        [self.pillView updateIndicatorsWithFlashlightOn:self.flashlightOn recording:rec];
-        if (![KZIslandPrefs sharedPrefs].screenRecordingIndicatorEnabled) return;
-        if (rec) {
+        [self.pillView updateIndicatorsWithFlashlightOn:(self.flashlightLevel > 0) recording:rec];
+        if (rec && [KZIslandPrefs sharedPrefs].screenRecordingIndicatorEnabled) {
             [self showNoticeSymbol:@"record.circle.fill" color:[UIColor systemRedColor] title:@"Ghi màn hình" subtitle:@"Đang bật"];
+        } else {
+            [self updatePresentationAnimated:YES];
         }
     });
 }
 
-- (void)handleVolumeChanged:(NSNotification *)note {
-    NSDictionary *ui = note.userInfo;
-    if (!ui) return;
-
-    NSString *category = ui[@"AVSystemController_AudioCategoryNotificationParameter"];
-    if (category && ![category isEqualToString:@"Audio/Video"] && ![category isEqualToString:@"Ringtone"]) {
-        return;
-    }
-
-    NSString *reason = ui[@"AVSystemController_AudioVolumeChangeReasonNotificationParameter"];
-    if (reason && [reason isEqualToString:@"RouteChange"]) {
-        return;
-    }
-
-    NSNumber *volNum = ui[@"AVSystemController_AudioVolumeNotificationParameter"];
-    if (!volNum) return;
-    float vol = volNum.floatValue;
-
-    if (self.hasRecordedVolume && fabsf(vol - self.lastVolume) < 0.002f) {
-        return;
-    }
-    self.hasRecordedVolume = YES;
-    self.lastVolume = vol;
-
-    if (![KZIslandPrefs sharedPrefs].volumeHUDEnabled) return;
-
+- (void)handlePasteboardChanged {
+    if (![KZIslandPrefs sharedPrefs].clipboardNoticeEnabled) return;
+    NSInteger count = [UIPasteboard generalPasteboard].changeCount;
+    if (count == self.lastPasteboardCount) return;
+    self.lastPasteboardCount = count;
     dispatch_async(dispatch_get_main_queue(), ^{
-        [self.pillView configureVolume:vol muted:(vol <= 0.001f)];
-        [self showTransientMode:KZIslandModeVolumeHUD duration:1.8];
+        [self showNoticeSymbol:@"doc.on.clipboard.fill" color:[UIColor systemCyanColor] title:@"Đã sao chép" subtitle:@""];
     });
 }
 
 - (void)handleLockStateChanged:(BOOL)locked {
     dispatch_async(dispatch_get_main_queue(), ^{
+        BOOL wasLocked = self.isLocked;
         self.isLocked = locked;
         if (locked) {
-            self.isExpanded = NO;
+            self.overlayCardMode = KZIslandModeIdle;
         }
         [self updatePresentationAnimated:NO];
+
+        // Touch ID / Unlock animation pill on iPhone 7
+        if (wasLocked && !locked && [KZIslandPrefs sharedPrefs].touchIDNoticeEnabled) {
+            [self showNoticeSymbol:@"touchid" color:[UIColor systemGreenColor] title:@"Đã mở khoá" subtitle:@"Touch ID"];
+        }
     });
 }
 
@@ -661,17 +895,12 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
 
 - (void)checkOrientation {
     UIWindowScene *scene = [self findActiveWindowScene];
-    if (scene) {
-        self.isLandscape = UIInterfaceOrientationIsLandscape(scene.interfaceOrientation);
-    } else {
-        CGRect bounds = [UIScreen mainScreen].bounds;
-        self.isLandscape = CGRectGetWidth(bounds) > CGRectGetHeight(bounds);
-    }
+    self.isLandscape = scene ? UIInterfaceOrientationIsLandscape(scene.interfaceOrientation)
+                             : (CGRectGetWidth([UIScreen mainScreen].bounds) > CGRectGetHeight([UIScreen mainScreen].bounds));
 }
 
 - (void)handleScreenshot {
     if (![KZIslandPrefs sharedPrefs].hideInScreenshots) return;
-    // Brief subtle feedback reset after screenshot
     dispatch_async(dispatch_get_main_queue(), ^{
         self.pillView.alpha = 0.0;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.18 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -687,13 +916,11 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (![KZIslandPrefs sharedPrefs].notificationPeekEnabled) return;
         if (!title.length && !body.length) return;
-
         self.lastNotifBundleID = bundleID;
         UIImage *resolvedIcon = icon;
         if (!resolvedIcon && bundleID.length > 0 && [UIImage respondsToSelector:@selector(_applicationIconImageForBundleIdentifier:format:scale:)]) {
             resolvedIcon = [UIImage _applicationIconImageForBundleIdentifier:bundleID format:0 scale:[UIScreen mainScreen].scale];
         }
-
         [self.pillView configureNotificationWithAppIcon:resolvedIcon title:title body:body];
         [self showTransientMode:KZIslandModeNotificationPeek duration:[KZIslandPrefs sharedPrefs].noticeDuration + 0.8];
     });
@@ -707,12 +934,10 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
         }
         return;
     }
-
     Class tcCls = NSClassFromString(@"TUCallCenter");
     if (!tcCls || ![tcCls respondsToSelector:@selector(sharedInstance)]) return;
-    id center = [tcCls sharedInstance];
+    TUCallCenter *center = (TUCallCenter *)[tcCls sharedInstance];
     if (!center || ![center respondsToSelector:@selector(frontmostCall)]) return;
-
     TUCall *call = [center frontmostCall];
     if (!call) {
         if (self.hasActiveCall) {
@@ -721,7 +946,6 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
         }
         return;
     }
-
     NSString *name = ([call respondsToSelector:@selector(displayName)] ? call.displayName : nil)
                      ?: ([call respondsToSelector:@selector(displayFirstName)] ? call.displayFirstName : nil)
                      ?: @"Cuộc gọi";
@@ -730,11 +954,8 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
     self.hasActiveCall = YES;
     self.activeCallName = name;
     self.activeCallDuration = dur;
-
     [self.pillView configureActiveCallWithName:name durationText:KZFormatCallTime(dur)];
-    if (changed) {
-        [self updatePresentationAnimated:YES];
-    }
+    if (changed) [self updatePresentationAnimated:YES];
 }
 
 - (BOOL)shouldSuppressStockVolumeHUD {
@@ -747,7 +968,7 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
 - (void)toggleExpanded {
     if (!self.hasMedia) return;
     self.showingTransient = NO;
-    self.isExpanded = !self.isExpanded;
+    self.overlayCardMode = (self.overlayCardMode == KZIslandModeExpandedMusic) ? KZIslandModeIdle : KZIslandModeExpandedMusic;
     [self triggerHapticLight];
     [self updatePresentationAnimated:YES];
 }
@@ -757,8 +978,10 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
         case KZIslandGestureActionNone:
             break;
         case KZIslandGestureActionExpandCollapse:
-            if (self.showingTransient) {
-                [self dismissTransient];
+            if (self.showingTransient) [self dismissTransient];
+            else if (self.timerRunning) {
+                self.overlayCardMode = (self.overlayCardMode == KZIslandModeTimerExpanded) ? KZIslandModeIdle : KZIslandModeTimerExpanded;
+                [self updatePresentationAnimated:YES];
             } else if (self.hasMedia && [KZIslandPrefs sharedPrefs].nowPlayingEnabled) {
                 [self toggleExpanded];
             } else if (self.hasActiveCall) {
@@ -785,6 +1008,25 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
         case KZIslandGestureActionOpenSettings:
             [self launchApp:@"com.apple.Preferences"];
             break;
+        case KZIslandGestureActionQuickActions:
+            self.showingTransient = NO;
+            self.overlayCardMode = (self.overlayCardMode == KZIslandModeQuickActions) ? KZIslandModeIdle : KZIslandModeQuickActions;
+            [self triggerHapticLight];
+            [self updatePresentationAnimated:YES];
+            break;
+        case KZIslandGestureActionFlashlightCard:
+            self.showingTransient = NO;
+            [self.pillView configureFlashlightLevel:self.flashlightLevel animated:NO];
+            self.overlayCardMode = (self.overlayCardMode == KZIslandModeFlashlightCard) ? KZIslandModeIdle : KZIslandModeFlashlightCard;
+            [self triggerHapticMedium];
+            [self updatePresentationAnimated:YES];
+            break;
+        case KZIslandGestureActionQuickTimer:
+            self.showingTransient = NO;
+            self.overlayCardMode = (self.overlayCardMode == KZIslandModeTimerExpanded) ? KZIslandModeIdle : KZIslandModeTimerExpanded;
+            [self triggerHapticLight];
+            [self updatePresentationAnimated:YES];
+            break;
     }
 }
 
@@ -797,9 +1039,7 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
         [self dismissTransient];
         return;
     }
-    if (self.isExpanded) {
-        return;
-    }
+    if ([self isExpandedCardMode:self.overlayCardMode]) return;
     [self performGestureAction:[KZIslandPrefs sharedPrefs].singleTapAction];
 }
 
@@ -829,8 +1069,8 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
     [self triggerHapticLight];
     if (self.showingTransient) {
         [self dismissTransient];
-    } else if (self.isExpanded) {
-        self.isExpanded = NO;
+    } else if ([self isExpandedCardMode:self.overlayCardMode]) {
+        self.overlayCardMode = KZIslandModeIdle;
         [self updatePresentationAnimated:YES];
     } else if ([KZIslandPrefs sharedPrefs].idleStyle == KZIslandIdleStyleAutoHide) {
         self.isTempDismissed = YES;
@@ -839,9 +1079,18 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
 }
 
 - (void)handleBackdropTap {
-    if (self.isExpanded) {
-        self.isExpanded = NO;
+    if ([self isExpandedCardMode:self.overlayCardMode]) {
+        self.overlayCardMode = KZIslandModeIdle;
         [self updatePresentationAnimated:YES];
+    }
+}
+
+- (void)handleSplitBubbleTap {
+    [self triggerHapticLight];
+    if (self.splitBubbleKind == 1) {
+        [self performGestureAction:KZIslandGestureActionFlashlightCard];
+    } else if (self.splitBubbleKind == 2) {
+        [self performGestureAction:KZIslandGestureActionQuickTimer];
     }
 }
 
@@ -855,37 +1104,36 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
     return [ctrl level];
 }
 
-- (void)toggleFlashlight {
+- (void)setHardwareFlashlightLevel:(NSUInteger)level {
     Class cls = NSClassFromString(@"SBUIFlashlightController");
     if (!cls || ![cls respondsToSelector:@selector(sharedInstance)]) return;
     SBUIFlashlightController *ctrl = (SBUIFlashlightController *)[cls sharedInstance];
     if (!ctrl) return;
-
-    NSUInteger cur = [ctrl respondsToSelector:@selector(level)] ? [ctrl level] : 0;
-    if (cur > 0) {
-        if ([ctrl respondsToSelector:@selector(turnFlashlightOffForReason:)]) {
-            [ctrl turnFlashlightOffForReason:@"KZIsland"];
-        } else if ([ctrl respondsToSelector:@selector(setLevel:withReason:)]) {
-            [ctrl setLevel:0 withReason:@"KZIsland"];
-        }
-    } else {
-        if ([ctrl respondsToSelector:@selector(turnFlashlightOnForReason:)]) {
-            [ctrl turnFlashlightOnForReason:@"KZIsland"];
-        } else if ([ctrl respondsToSelector:@selector(setLevel:withReason:)]) {
-            [ctrl setLevel:2 withReason:@"KZIsland"];
-        }
+    self.flashlightLevel = MIN(4, level);
+    if (self.flashlightLevel == 0) {
+        if ([ctrl respondsToSelector:@selector(turnFlashlightOffForReason:)]) [ctrl turnFlashlightOffForReason:@"KZIsland"];
+        else if ([ctrl respondsToSelector:@selector(setLevel:withReason:)]) [ctrl setLevel:0 withReason:@"KZIsland"];
+    } else if ([ctrl respondsToSelector:@selector(setLevel:withReason:)]) {
+        [ctrl setLevel:self.flashlightLevel withReason:@"KZIsland"];
+    } else if ([ctrl respondsToSelector:@selector(turnFlashlightOnForReason:)]) {
+        [ctrl turnFlashlightOnForReason:@"KZIsland"];
     }
+    [self.pillView updateIndicatorsWithFlashlightOn:(self.flashlightLevel > 0) recording:self.screenRecording];
+}
+
+- (void)toggleFlashlight {
+    NSUInteger cur = [self currentFlashlightLevel];
+    [self setHardwareFlashlightLevel:(cur > 0) ? 0 : 2];
+    [self.pillView configureFlashlightLevel:self.flashlightLevel animated:YES];
 }
 
 - (void)openNowPlayingApp {
     Class cls = NSClassFromString(@"SBMediaController");
     if (!cls) return;
-    id mc = [cls sharedInstance];
+    SBMediaController *mc = (SBMediaController *)[cls sharedInstance];
     if (!mc || ![mc respondsToSelector:@selector(nowPlayingApplication)]) return;
     SBApplication *app = [mc nowPlayingApplication];
-    if (app && app.bundleIdentifier.length > 0) {
-        [self launchApp:app.bundleIdentifier];
-    }
+    if (app && app.bundleIdentifier.length > 0) [self launchApp:app.bundleIdentifier];
 }
 
 - (void)launchApp:(NSString *)bundleID {
@@ -912,41 +1160,41 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
 
 - (void)islandPillDidTapPlayPause {
     [self triggerHapticLight];
+    self.lastMediaTapTime = CACurrentMediaTime();
+
+    // Optimistic UI update ONLY — zero flicker, zero full relayout!
+    BOOL newState = !self.isPlaying;
+    self.isPlaying = newState;
+    [self.pillView updatePlayingStateOnly:newState];
+
     Class cls = NSClassFromString(@"SBMediaController");
     if (!cls) return;
-    id mc = [cls sharedInstance];
+    SBMediaController *mc = (SBMediaController *)[cls sharedInstance];
     if ([mc respondsToSelector:@selector(togglePlayPauseForEventSource:)]) {
         [mc togglePlayPauseForEventSource:0];
     }
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.12 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        [self refreshMediaInfo];
-    });
 }
 
 - (void)islandPillDidTapNext {
     [self triggerHapticLight];
     Class cls = NSClassFromString(@"SBMediaController");
     if (!cls) return;
-    id mc = [cls sharedInstance];
-    if ([mc respondsToSelector:@selector(changeTrack:eventSource:)]) {
-        [mc changeTrack:1 eventSource:0];
-    }
+    SBMediaController *mc = (SBMediaController *)[cls sharedInstance];
+    if ([mc respondsToSelector:@selector(changeTrack:eventSource:)]) [mc changeTrack:1 eventSource:0];
 }
 
 - (void)islandPillDidTapPrevious {
     [self triggerHapticLight];
     Class cls = NSClassFromString(@"SBMediaController");
     if (!cls) return;
-    id mc = [cls sharedInstance];
-    if ([mc respondsToSelector:@selector(changeTrack:eventSource:)]) {
-        [mc changeTrack:-1 eventSource:0];
-    }
+    SBMediaController *mc = (SBMediaController *)[cls sharedInstance];
+    if ([mc respondsToSelector:@selector(changeTrack:eventSource:)]) [mc changeTrack:-1 eventSource:0];
 }
 
 - (void)islandPillDidTapArtwork {
     [self triggerHapticLight];
     [self openNowPlayingApp];
-    self.isExpanded = NO;
+    self.overlayCardMode = KZIslandModeIdle;
     [self updatePresentationAnimated:YES];
 }
 
@@ -957,6 +1205,94 @@ static NSString *KZFormatCallTime(NSTimeInterval seconds) {
     self.mediaBaseElapsed = target;
     self.mediaTimestamp = [NSDate date];
     [self.pillView updateProgressElapsed:target duration:self.mediaDuration];
+}
+
+- (void)islandPillDidDragVolumeTo:(float)volume {
+    float clamped = MAX(0.0f, MIN(1.0f, volume));
+    AVSystemController *avsc = KZSharedAVSystemController();
+    if (avsc && [avsc respondsToSelector:@selector(setVolumeTo:forCategory:)]) {
+        [avsc setVolumeTo:clamped forCategory:@"Audio/Video"];
+    }
+    self.lastVolume = clamped;
+    // Reset dismiss timer while dragging
+    [self.noticeDismissTimer invalidate];
+    self.noticeDismissTimer = [NSTimer scheduledTimerWithTimeInterval:1.8
+                                                               target:self
+                                                             selector:@selector(dismissTransient)
+                                                             userInfo:nil
+                                                              repeats:NO];
+}
+
+- (void)islandPillDidDragBrightnessTo:(float)brightness {
+    float clamped = MAX(0.0f, MIN(1.0f, brightness));
+    [UIScreen mainScreen].brightness = clamped;
+    self.lastBrightness = clamped;
+    [self.noticeDismissTimer invalidate];
+    self.noticeDismissTimer = [NSTimer scheduledTimerWithTimeInterval:1.8
+                                                               target:self
+                                                             selector:@selector(dismissTransient)
+                                                             userInfo:nil
+                                                              repeats:NO];
+}
+
+- (void)islandPillDidChangeFlashlightLevel:(NSUInteger)level {
+    [self triggerHapticLight];
+    [self setHardwareFlashlightLevel:level];
+}
+
+- (void)islandPillDidToggleFlashlight {
+    [self triggerHapticMedium];
+    [self toggleFlashlight];
+}
+
+- (void)islandPillDidStartQuickTimerSeconds:(NSTimeInterval)seconds {
+    [self triggerHapticLight];
+    self.timerTotal = seconds;
+    self.timerRemaining = seconds;
+    self.timerRunning = YES;
+    self.timerPaused = NO;
+    [self.pillView configureTimerRemaining:seconds total:seconds paused:NO];
+    self.overlayCardMode = KZIslandModeIdle;
+    [self updatePresentationAnimated:YES];
+}
+
+- (void)islandPillDidToggleTimerPause {
+    [self triggerHapticLight];
+    if (!self.timerRunning) return;
+    self.timerPaused = !self.timerPaused;
+    [self.pillView configureTimerRemaining:self.timerRemaining total:self.timerTotal paused:self.timerPaused];
+}
+
+- (void)islandPillDidCancelTimer {
+    [self triggerHapticLight];
+    self.timerRunning = NO;
+    self.timerPaused = NO;
+    self.timerRemaining = 0;
+    self.overlayCardMode = KZIslandModeIdle;
+    [self updatePresentationAnimated:YES];
+}
+
+- (void)islandPillDidTriggerQuickAction:(NSInteger)actionIndex {
+    [self triggerHapticLight];
+    switch (actionIndex) {
+        case 0: // Flashlight Beam Card
+            [self performGestureAction:KZIslandGestureActionFlashlightCard];
+            break;
+        case 1: // Timer
+            [self performGestureAction:KZIslandGestureActionQuickTimer];
+            break;
+        case 2: // Toggle mute
+            [self handleRingerMuted:!self.lastMuted];
+            [self.pillView updateQuickActionStatesFlashlight:(self.flashlightLevel > 0)
+                                                       muted:self.lastMuted
+                                                timerRunning:self.timerRunning];
+            break;
+        case 3: // Settings
+            self.overlayCardMode = KZIslandModeIdle;
+            [self updatePresentationAnimated:YES];
+            [self launchApp:@"com.apple.Preferences"];
+            break;
+    }
 }
 
 @end

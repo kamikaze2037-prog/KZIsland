@@ -8,7 +8,18 @@ FOUNDATION_EXPORT NSString *const kKZIslandToggleExpandNotification;
 typedef NS_ENUM(NSInteger, KZIslandIdleStyle) {
     KZIslandIdleStyleBlackPill = 0,
     KZIslandIdleStyleMiniClock = 1,
-    KZIslandIdleStyleAutoHide = 2,
+    KZIslandIdleStyleClockBattery = 2,
+    KZIslandIdleStyleDualCamera = 3,
+    KZIslandIdleStyleAutoHide = 4,
+};
+
+typedef NS_ENUM(NSInteger, KZIslandVisualStyle) {
+    KZIslandVisualStyleOLED = 0,          // Đen thuần Apple
+    KZIslandVisualStyleLiquidGlass = 1,   // iOS 26 Liquid Glass tối
+    KZIslandVisualStyleNeonGlow = 2,      // Viền phát sáng theo màu ảnh bìa
+    KZIslandVisualStyleTitanium = 3,      // Viền kim loại Titanium
+    KZIslandVisualStyleMinimal = 4,       // Phẳng tối giản không viền
+    KZIslandVisualStyleLightGlass = 5,    // iOS 26 Liquid Glass sáng
 };
 
 typedef NS_ENUM(NSInteger, KZIslandGestureAction) {
@@ -19,16 +30,20 @@ typedef NS_ENUM(NSInteger, KZIslandGestureAction) {
     KZIslandGestureActionPlayPause = 4,
     KZIslandGestureActionNextTrack = 5,
     KZIslandGestureActionOpenSettings = 6,
+    KZIslandGestureActionQuickActions = 7,
+    KZIslandGestureActionFlashlightCard = 8,
+    KZIslandGestureActionQuickTimer = 9,
 };
 
 @interface KZIslandPrefs : NSObject
 
 @property (nonatomic, assign, readonly) BOOL enabled;
 
-// Appearance
+// Appearance & Styles
+@property (nonatomic, assign, readonly) KZIslandVisualStyle visualStyle;
 @property (nonatomic, assign, readonly) KZIslandIdleStyle idleStyle;
-@property (nonatomic, assign, readonly) BOOL useBlur;
 @property (nonatomic, assign, readonly) BOOL albumTintEnabled;
+@property (nonatomic, assign, readonly) CGFloat globalScale;
 @property (nonatomic, assign, readonly) CGFloat pillWidth;
 @property (nonatomic, assign, readonly) CGFloat pillHeight;
 @property (nonatomic, assign, readonly) CGFloat offsetY;
@@ -39,21 +54,28 @@ typedef NS_ENUM(NSInteger, KZIslandGestureAction) {
 @property (nonatomic, assign, readonly) BOOL showOnLockScreen;
 @property (nonatomic, assign, readonly) BOOL hideInScreenshots;
 @property (nonatomic, assign, readonly) BOOL showSubtleBorder;
+@property (nonatomic, assign, readonly) BOOL splitBubbleEnabled;
 
-// Activities & Notices
+// Activities & iOS 26 Features
 @property (nonatomic, assign, readonly) BOOL nowPlayingEnabled;
 @property (nonatomic, assign, readonly) BOOL visualizerEnabled;
 @property (nonatomic, assign, readonly) BOOL volumeHUDEnabled;
 @property (nonatomic, assign, readonly) BOOL hideStockVolumeHUD;
+@property (nonatomic, assign, readonly) BOOL brightnessHUDEnabled;
+@property (nonatomic, assign, readonly) BOOL flashlightBeamCardEnabled;
+@property (nonatomic, assign, readonly) BOOL flashlightNoticeEnabled;
 @property (nonatomic, assign, readonly) BOOL chargingNoticeEnabled;
+@property (nonatomic, assign, readonly) BOOL lowBatteryNoticeEnabled;
 @property (nonatomic, assign, readonly) BOOL lowPowerNoticeEnabled;
 @property (nonatomic, assign, readonly) BOOL ringerNoticeEnabled;
 @property (nonatomic, assign, readonly) BOOL airplaneNoticeEnabled;
-@property (nonatomic, assign, readonly) BOOL flashlightNoticeEnabled;
+@property (nonatomic, assign, readonly) BOOL focusNoticeEnabled;
 @property (nonatomic, assign, readonly) BOOL audioRouteNoticeEnabled;
 @property (nonatomic, assign, readonly) BOOL screenRecordingIndicatorEnabled;
 @property (nonatomic, assign, readonly) BOOL callIndicatorEnabled;
 @property (nonatomic, assign, readonly) BOOL notificationPeekEnabled;
+@property (nonatomic, assign, readonly) BOOL touchIDNoticeEnabled;
+@property (nonatomic, assign, readonly) BOOL clipboardNoticeEnabled;
 @property (nonatomic, assign, readonly) NSTimeInterval noticeDuration;
 
 // Gestures

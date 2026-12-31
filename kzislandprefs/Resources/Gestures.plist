@@ -25,13 +25,10 @@
 			<string>Hành động chạm 1 lần</string>
 			<key>validValues</key>
 			<array>
-				<integer>0</integer>
-				<integer>1</integer>
-				<integer>2</integer>
-				<integer>3</integer>
-				<integer>4</integer>
-				<integer>5</integer>
-				<integer>6</integer>
+				<integer>0</integer><integer>1</integer><integer>2</integer>
+				<integer>3</integer><integer>4</integer><integer>5</integer>
+				<integer>6</integer><integer>7</integer><integer>8</integer>
+				<integer>9</integer>
 			</array>
 			<key>validTitles</key>
 			<array>
@@ -42,6 +39,9 @@
 				<string>Phát / Tạm dừng nhạc</string>
 				<string>Chuyển bài tiếp theo</string>
 				<string>Mở Cài đặt</string>
+				<string>Bảng thao tác nhanh</string>
+				<string>Thẻ Đèn pin (iOS 26)</string>
+				<string>Hẹn giờ nhanh</string>
 			</array>
 			<key>PostNotification</key>
 			<string>com.kz.kzisland/ReloadPrefs</string>
@@ -57,7 +57,7 @@
 			<key>cell</key>
 			<string>PSLinkListCell</string>
 			<key>default</key>
-			<integer>2</integer>
+			<integer>7</integer>
 			<key>defaults</key>
 			<string>com.kz.kzisland</string>
 			<key>detail</key>
@@ -68,13 +68,10 @@
 			<string>Hành động chạm đúp</string>
 			<key>validValues</key>
 			<array>
-				<integer>0</integer>
-				<integer>1</integer>
-				<integer>2</integer>
-				<integer>3</integer>
-				<integer>4</integer>
-				<integer>5</integer>
-				<integer>6</integer>
+				<integer>0</integer><integer>1</integer><integer>2</integer>
+				<integer>3</integer><integer>4</integer><integer>5</integer>
+				<integer>6</integer><integer>7</integer><integer>8</integer>
+				<integer>9</integer>
 			</array>
 			<key>validTitles</key>
 			<array>
@@ -85,6 +82,9 @@
 				<string>Phát / Tạm dừng nhạc</string>
 				<string>Chuyển bài tiếp theo</string>
 				<string>Mở Cài đặt</string>
+				<string>Bảng thao tác nhanh</string>
+				<string>Thẻ Đèn pin (iOS 26)</string>
+				<string>Hẹn giờ nhanh</string>
 			</array>
 			<key>PostNotification</key>
 			<string>com.kz.kzisland/ReloadPrefs</string>
@@ -100,7 +100,7 @@
 			<key>cell</key>
 			<string>PSLinkListCell</string>
 			<key>default</key>
-			<integer>3</integer>
+			<integer>8</integer>
 			<key>defaults</key>
 			<string>com.kz.kzisland</string>
 			<key>detail</key>
@@ -111,13 +111,10 @@
 			<string>Hành động nhấn giữ</string>
 			<key>validValues</key>
 			<array>
-				<integer>0</integer>
-				<integer>1</integer>
-				<integer>2</integer>
-				<integer>3</integer>
-				<integer>4</integer>
-				<integer>5</integer>
-				<integer>6</integer>
+				<integer>0</integer><integer>1</integer><integer>2</integer>
+				<integer>3</integer><integer>4</integer><integer>5</integer>
+				<integer>6</integer><integer>7</integer><integer>8</integer>
+				<integer>9</integer>
 			</array>
 			<key>validTitles</key>
 			<array>
@@ -128,6 +125,9 @@
 				<string>Phát / Tạm dừng nhạc</string>
 				<string>Chuyển bài tiếp theo</string>
 				<string>Mở Cài đặt</string>
+				<string>Bảng thao tác nhanh</string>
+				<string>Thẻ Đèn pin (iOS 26)</string>
+				<string>Hẹn giờ nhanh</string>
 			</array>
 			<key>PostNotification</key>
 			<string>com.kz.kzisland/ReloadPrefs</string>
@@ -183,6 +183,6 @@
 		</dict>
 	</array>
 	<key>title</key>
-	<string>Cử chỉ &amp; Rung</string>
+	<string>Cử chỉ &amp; Thao tác nhanh</string>
 </dict>
 </plist>

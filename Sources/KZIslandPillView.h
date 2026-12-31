@@ -6,8 +6,13 @@ typedef NS_ENUM(NSInteger, KZIslandMode) {
     KZIslandModeExpandedMusic,
     KZIslandModeNotice,
     KZIslandModeVolumeHUD,
+    KZIslandModeBrightnessHUD,
     KZIslandModeNotificationPeek,
     KZIslandModeActiveCall,
+    KZIslandModeFlashlightCard,
+    KZIslandModeTimerCompact,
+    KZIslandModeTimerExpanded,
+    KZIslandModeQuickActions,
 };
 
 @protocol KZIslandPillViewDelegate <NSObject>
@@ -17,7 +22,14 @@ typedef NS_ENUM(NSInteger, KZIslandMode) {
 - (void)islandPillDidTapPrevious;
 - (void)islandPillDidTapArtwork;
 - (void)islandPillDidSeekToFraction:(float)fraction;
-- (void)islandPillDidTapNotice;
+- (void)islandPillDidDragVolumeTo:(float)volume;
+- (void)islandPillDidDragBrightnessTo:(float)brightness;
+- (void)islandPillDidChangeFlashlightLevel:(NSUInteger)level;
+- (void)islandPillDidToggleFlashlight;
+- (void)islandPillDidStartQuickTimerSeconds:(NSTimeInterval)seconds;
+- (void)islandPillDidToggleTimerPause;
+- (void)islandPillDidCancelTimer;
+- (void)islandPillDidTriggerQuickAction:(NSInteger)actionIndex;
 @end
 
 @interface KZIslandPillView : UIView
@@ -26,7 +38,7 @@ typedef NS_ENUM(NSInteger, KZIslandMode) {
 @property (nonatomic, assign, readonly) KZIslandMode currentMode;
 
 - (void)applyPreferencesAnimated:(BOOL)animated;
-- (void)updateClockText:(NSString *)text;
+- (void)updateClockText:(NSString *)text batteryPercent:(NSInteger)batteryPct charging:(BOOL)charging;
 - (void)updateIndicatorsWithFlashlightOn:(BOOL)flashlightOn recording:(BOOL)recording;
 
 - (void)updateMediaTitle:(NSString *)title
@@ -34,7 +46,10 @@ typedef NS_ENUM(NSInteger, KZIslandMode) {
                  artwork:(UIImage *)artwork
                isPlaying:(BOOL)isPlaying
                  elapsed:(NSTimeInterval)elapsed
-                duration:(NSTimeInterval)duration;
+                duration:(NSTimeInterval)duration
+               routeName:(NSString *)routeName;
+
+- (void)updatePlayingStateOnly:(BOOL)isPlaying;
 
 - (void)configureNoticeWithSymbol:(NSString *)symbolName
                             color:(UIColor *)tintColor
@@ -42,12 +57,16 @@ typedef NS_ENUM(NSInteger, KZIslandMode) {
                          subtitle:(NSString *)subtitle;
 
 - (void)configureVolume:(float)volume muted:(BOOL)muted;
+- (void)configureBrightness:(float)brightness;
 
 - (void)configureNotificationWithAppIcon:(UIImage *)icon
                                    title:(NSString *)title
                                     body:(NSString *)body;
 
 - (void)configureActiveCallWithName:(NSString *)name durationText:(NSString *)durationText;
+- (void)configureFlashlightLevel:(NSUInteger)level animated:(BOOL)animated;
+- (void)configureTimerRemaining:(NSTimeInterval)remaining total:(NSTimeInterval)total paused:(BOOL)paused;
+- (void)updateQuickActionStatesFlashlight:(BOOL)flashOn muted:(BOOL)muted timerRunning:(BOOL)timerRunning;
 
 - (void)transitionToMode:(KZIslandMode)mode animated:(BOOL)animated;
 - (void)updateProgressElapsed:(NSTimeInterval)elapsed duration:(NSTimeInterval)duration;
